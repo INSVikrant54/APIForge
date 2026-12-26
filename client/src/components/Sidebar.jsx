@@ -49,7 +49,7 @@ export default function Sidebar({
       <div className="sidebar-footer">
         <div className="sidebar-footer-row">
           <span>Local workspace</span>
-          <span>v2.0.0</span>
+          <span>v2.1.0</span>
         </div>
         {activeModel && (
           <div className="sidebar-model" title={activeModel}>

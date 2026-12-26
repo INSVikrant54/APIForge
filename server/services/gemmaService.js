@@ -4,7 +4,182 @@ import {
   normalizeExpectedStatusCodes,
   SUCCESS_STATUS_REVIEW_DESCRIPTION
 } from '../utils/schemaValidator.js';
+import { resolveDepthPlan } from '../utils/depthConfig.js';
+import { dedupeAndPrioritizeTests } from '../utils/testDedupe.js';
 import { getOfflineDemoPlan } from './offlineDemoPlan.js';
+
+const ALL_CATEGORIES = [
+  'happy_path',
+  'missing_field',
+  'type_validation',
+  'boundary',
+  'business_rule',
+  'malformed_input',
+  'inconsistent_data'
+];
+
+/**
+ * Partition categories into bounded sequential chunks for a depth plan.
+ * Quick and small-auto plans always stay a single call to avoid multiplying
+ * 503/timeout risk.
+ */
+export function buildChunkPlans(depthPlan) {
+  const chunkCount = Math.max(1, Math.min(depthPlan.maxChunks || 6, depthPlan.chunkCount || 1));
+  if (chunkCount <= 1 || depthPlan.tier === 'quick') {
+    return [{
+      categories: [...ALL_CATEGORIES],
+      targetMin: depthPlan.targetMin,
+      targetMax: depthPlan.targetMax
+    }];
+  }
+
+  let groups;
+  if (chunkCount === 2) {
+    groups = [
+      ['happy_path', 'missing_field', 'type_validation'],
+      ['boundary', 'business_rule', 'malformed_input', 'inconsistent_data']
+    ];
+  } else if (chunkCount === 3) {
+    groups = [
+      ['happy_path', 'missing_field', 'type_validation'],
+      ['boundary', 'business_rule'],
+      ['malformed_input', 'inconsistent_data']
+    ];
+  } else {
+    groups = [
+      ['happy_path', 'missing_field'],
+      ['type_validation'],
+      ['boundary'],
+      ['business_rule'],
+      ['malformed_input', 'inconsistent_data']
+    ].slice(0, chunkCount);
+  }
+
+  const minPerChunk = Math.max(2, Math.floor(depthPlan.targetMin / groups.length));
+  const maxPerChunk = Math.max(minPerChunk + 2, Math.ceil(depthPlan.targetMax / groups.length));
+  return groups.map((categories) => ({
+    categories,
+    targetMin: minPerChunk,
+    targetMax: maxPerChunk
+  }));
+}
+
+/**
+ * Build a parameterized test-generation prompt for a single chunk or full plan.
+ */
+export function buildTestPlanPrompt({
+  method,
+  path,
+  headers,
+  body,
+  expectedStatus,
+  sampleResponse,
+  businessRules,
+  categories = ALL_CATEGORIES,
+  targetMin = 8,
+  targetMax = 12,
+  chunkIndex = 0,
+  totalChunks = 1,
+  existingNames = []
+}) {
+  const categoryDescriptions = {
+    happy_path: `Normal valid request expecting ${expectedStatus}`,
+    missing_field: 'Omit one required field at a time',
+    type_validation: 'Supply incompatible data types (e.g. string for number)',
+    boundary: 'Values at logical limits (e.g. quantity 0, 1, or very large)',
+    business_rule: 'Adversarial payloads that violate the supplied plain-English rules (e.g. negative quantity, negative unit price)',
+    malformed_input: 'Empty bodies or malformed payloads',
+    inconsistent_data: 'Conflicting values (e.g. total does not match quantity * price)'
+  };
+
+  const categoryLines = categories
+    .map((cat, idx) => `${idx + 1}. "${cat}": ${categoryDescriptions[cat] || cat}`)
+    .join('\n');
+
+  const chunkNote = totalChunks > 1
+    ? `\nThis is chunk ${chunkIndex + 1} of ${totalChunks}. Focus strictly on the categories listed below.${existingNames.length ? `\nAvoid duplicating already-generated tests:\n- ${existingNames.slice(0, 30).join('\n- ')}` : ''}\n`
+    : '';
+
+  return `You are a Principal QA & Security Engineer using Gemma 4 to analyze API contracts and generate edge-case test suites.
+
+Analyze this API endpoint specification and business rules:
+
+### ENDPOINT CONTRACT
+- HTTP Method: ${method}
+- Target Path: ${path}
+- Default Headers: ${JSON.stringify(headers, null, 2)}
+- Expected Success Status: ${expectedStatus}
+- Sample Request Body: ${body ? JSON.stringify(body, null, 2) : 'None provided'}
+- Sample Expected Response: ${sampleResponse ? JSON.stringify(sampleResponse, null, 2) : 'None provided'}
+
+### BUSINESS RULES & GUARANTEES
+"${businessRules || 'Standard REST API behavior. Validate required fields, positive numbers, and correct data types.'}"
+
+### TASK REQUIREMENTS${chunkNote}
+Generate up to ${targetMax} (aim for ${targetMin} to ${targetMax} if warranted) realistic, distinct test cases across these categories:
+${categoryLines}
+
+### CRITICAL RULES
+- Do NOT pad simple endpoints with duplicate or trivial tests — fewer real cases are better than filler.
+- Output strictly valid JSON matching the exact schema below.
+- Do not invent speculative business rules not provided or implied by the contract.
+- If expected outcome is uncertain, set "requiresReview": true and specify why in "rationale".
+- Never output markdown conversational text outside the JSON structure.
+
+### REQUIRED JSON SCHEMA
+{
+  "suiteName": "String title for suite",
+  "summary": "Short 1-2 sentence description of what this suite verifies",
+  "assumptions": ["List of key assumptions made about the API contract"],
+  "tests": [
+    {
+      "id": "test-001",
+      "name": "Concise test name",
+      "category": "${categories.join(' | ')}",
+      "severity": "critical | high | medium | low",
+      "description": "What this test verifies",
+      "rationale": "Why this scenario matters",
+      "request": {
+        "method": "${method}",
+        "path": "${path}",
+        "headers": { "Content-Type": "application/json" },
+        "body": { ... }
+      },
+      "expected": {
+        "statusCodes": [200],
+        "description": "Expected outcome description",
+        "assertions": [
+          {
+            "target": "status | body.<field>",
+            "operator": "equals | notEquals | exists | type | greaterThan | lessThan | contains",
+            "value": "expected value",
+            "description": "Assertion summary"
+          }
+        ]
+      },
+      "requiresReview": false
+    }
+  ]
+}`;
+}
+
+function createAbortError() {
+  const err = new Error('Test plan generation cancelled');
+  err.name = 'AbortError';
+  return err;
+}
+
+function isTransientError(err) {
+  const msg = String(err?.message || '');
+  return (
+    msg.includes('ECONNRESET') ||
+    msg.includes('fetch failed') ||
+    msg.includes('503') ||
+    msg.includes('UNAVAILABLE') ||
+    msg.includes('timeout') ||
+    err?.code === 'ECONNRESET'
+  );
+}
 
 /**
  * Returns an instance of GoogleGenAI prioritizing custom key over server env
@@ -95,7 +270,7 @@ export async function verifyApiKey(apiKey, testModel = null) {
  * @param {Object} apiConfig 
  * @returns {Promise<Object>}
  */
-export async function generateTestPlan(apiConfig) {
+export async function generateTestPlan(apiConfig, options = {}) {
   const {
     method = 'POST',
     path = '/api/demo/orders',
@@ -108,8 +283,28 @@ export async function generateTestPlan(apiConfig) {
     customApiKey = null,
     customModel = null,
     expectedStatusCodes = null,
-    expectedStatusReviewRequired = false
+    expectedStatusReviewRequired = false,
+    depth = 'quick',
+    maxTests = undefined
   } = apiConfig;
+
+  const {
+    onProgress = null,
+    signal = null,
+    generateContent = null
+  } = options || {};
+  const emit = typeof onProgress === 'function' ? onProgress : () => {};
+  const startedAt = performance.now();
+  const elapsed = () => Math.round(performance.now() - startedAt);
+
+  const depthPlan = resolveDepthPlan({
+    depth,
+    maxTests,
+    body,
+    path,
+    businessRules
+  });
+  const chunkPlans = buildChunkPlans(depthPlan);
 
   // Imported OpenAPI success metadata. When supplied it is enforced on every
   // happy_path case after validation. When no metadata is supplied generation
@@ -154,107 +349,70 @@ export async function generateTestPlan(apiConfig) {
     return plan;
   }
 
-  const client = getGenAIClient(customApiKey);
+  const client = generateContent ? null : getGenAIClient(customApiKey);
   const modelName = customModel || process.env.GEMMA_MODEL || 'gemini-3.5-flash-lite';
 
   // If client is missing or user explicitly requested offline demo for the demo route:
-  if (!client || useOfflineDemo) {
+  if ((!client && !generateContent) || useOfflineDemo) {
     if (path.includes('/demo/') || useOfflineDemo) {
       // Keep app diagnostics on stderr: Node's test runner parses child stdout
       // for internal V8 frames, and non-ASCII bytes there can crash the runner.
       console.error('ℹ️ Utilizing Predefined Offline Demo Suite (No Gemini API key or offline demo requested)');
-      return applyImportedExpectations(getOfflineDemoPlan());
+      const demoPlan = applyImportedExpectations(getOfflineDemoPlan());
+      emit({
+        type: 'start',
+        depth: depthPlan.depth,
+        tier: depthPlan.tier,
+        targetMin: depthPlan.targetMin,
+        targetMax: depthPlan.targetMax,
+        maxTests: depthPlan.maxTests,
+        totalChunks: 1
+      });
+      emit({
+        type: 'chunk_done',
+        chunkIndex: 1,
+        totalChunks: 1,
+        rawCount: demoPlan.tests.length,
+        totalSoFar: demoPlan.tests.length,
+        elapsedMs: elapsed()
+      });
+      emit({ type: 'complete', data: demoPlan });
+      return demoPlan;
     }
     throw new Error(
       'No Gemini API key available. Configure your key in Settings or choose "Try Interactive Demo" for offline mode.'
     );
   }
 
-  const prompt = `You are a Principal QA & Security Engineer using Gemma 4 to analyze API contracts and generate edge-case test suites.
+  const callModel = generateContent
+    ? (prompt) => generateContent({ model: modelName, contents: prompt, signal })
+    : (prompt) => client.models.generateContent({
+      model: modelName,
+      contents: prompt,
+      config: {
+        responseMimeType: 'application/json',
+        temperature: 0.1
+      }
+    });
 
-Analyze this API endpoint specification and business rules:
-
-### ENDPOINT CONTRACT
-- HTTP Method: ${method}
-- Target Path: ${path}
-- Default Headers: ${JSON.stringify(headers, null, 2)}
-- Expected Success Status: ${expectedStatus}
-- Sample Request Body: ${body ? JSON.stringify(body, null, 2) : 'None provided'}
-- Sample Expected Response: ${sampleResponse ? JSON.stringify(sampleResponse, null, 2) : 'None provided'}
-
-### BUSINESS RULES & GUARANTEES
-"${businessRules || 'Standard REST API behavior. Validate required fields, positive numbers, and correct data types.'}"
-
-### TASK REQUIREMENTS
-Generate a comprehensive, balanced collection of 8 to 12 realistic test cases across these categories:
-1. "happy_path": Normal valid request expecting ${expectedStatus}
-2. "missing_field": Omit one required field at a time
-3. "type_validation": Supply incompatible data types (e.g. string for number)
-4. "boundary": Values at logical limits (e.g. quantity 0, 1, or very large)
-5. "business_rule": Adversarial payloads that violate the supplied plain-English rules (e.g. negative quantity, negative unit price)
-6. "malformed_input": Empty bodies or malformed payloads
-7. "inconsistent_data": Conflicting values (e.g. total does not match quantity * price)
-
-### CRITICAL RULES
-- Output strictly valid JSON matching the exact schema below.
-- Do not invent speculative business rules not provided or implied by the contract.
-- If expected outcome is uncertain, set "requiresReview": true and specify why in "rationale".
-- Never output markdown conversational text outside the JSON structure.
-
-### REQUIRED JSON SCHEMA
-{
-  "suiteName": "String title for suite",
-  "summary": "Short 1-2 sentence description of what this suite verifies",
-  "assumptions": ["List of key assumptions made about the API contract"],
-  "tests": [
-    {
-      "id": "test-001",
-      "name": "Concise test name",
-      "category": "happy_path | missing_field | type_validation | boundary | business_rule | malformed_input | inconsistent_data",
-      "severity": "critical | high | medium | low",
-      "description": "What this test verifies",
-      "rationale": "Why this scenario matters",
-      "request": {
-        "method": "${method}",
-        "path": "${path}",
-        "headers": { "Content-Type": "application/json" },
-        "body": { ... }
-      },
-      "expected": {
-        "statusCodes": [200],
-        "description": "Expected outcome description",
-        "assertions": [
-          {
-            "target": "status | body.<field>",
-            "operator": "equals | notEquals | exists | type | greaterThan | lessThan | contains",
-            "value": "expected value",
-            "description": "Assertion summary"
-          }
-        ]
-      },
-      "requiresReview": false
-    }
-  ]
-}`;
-
-  async function executeWithRetry() {
+  async function executeWithRetry(prompt) {
     let lastError;
     for (let attempt = 1; attempt <= 3; attempt++) {
+      if (signal?.aborted) throw createAbortError();
       try {
-        return await client.models.generateContent({
-          model: modelName,
-          contents: prompt,
-          config: {
-            responseMimeType: 'application/json',
-            temperature: 0.1
-          }
-        });
+        return await callModel(prompt);
       } catch (err) {
+        if (err?.name === 'AbortError' || signal?.aborted) throw createAbortError();
         lastError = err;
-        const msg = String(err.message || '');
-        if ((msg.includes('ECONNRESET') || msg.includes('fetch failed') || err.code === 'ECONNRESET') && attempt < 3) {
-          console.warn(`⚠️ Transient network issue. Retrying Gemma 4 API (Attempt ${attempt + 1}/3)...`);
-          await new Promise(r => setTimeout(r, attempt * 1000));
+        if (isTransientError(err) && attempt < 3) {
+          console.warn(`⚠️ Transient network/model issue. Retrying Gemma 4 API (Attempt ${attempt + 1}/3)...`);
+          await new Promise((resolve) => {
+            const timer = setTimeout(resolve, attempt * 1000);
+            signal?.addEventListener('abort', () => {
+              clearTimeout(timer);
+              resolve();
+            }, { once: true });
+          });
           continue;
         }
         throw err;
@@ -263,25 +421,149 @@ Generate a comprehensive, balanced collection of 8 to 12 realistic test cases ac
     throw lastError;
   }
 
+  emit({
+    type: 'start',
+    depth: depthPlan.depth,
+    tier: depthPlan.tier,
+    targetMin: depthPlan.targetMin,
+    targetMax: depthPlan.targetMax,
+    maxTests: depthPlan.maxTests,
+    totalChunks: chunkPlans.length
+  });
+
+  const collectedTests = [];
+  const existingNames = [];
+  const assumptions = [];
+  let suiteName = '';
+  let summary = '';
+  let partialWarning = '';
+
   try {
-    const response = await executeWithRetry();
+    for (let i = 0; i < chunkPlans.length; i += 1) {
+      if (signal?.aborted) throw createAbortError();
+      const chunk = chunkPlans[i];
 
-    const responseText = response.text || (response.candidates && response.candidates[0]?.content?.parts[0]?.text);
-    const parsedJson = extractJsonFromText(responseText);
+      emit({
+        type: 'chunk_start',
+        chunkIndex: i + 1,
+        totalChunks: chunkPlans.length,
+        categories: chunk.categories,
+        elapsedMs: elapsed()
+      });
 
-    // Validate and sanitize against schema
-    const validated = validateAndNormalizeTestPlan(parsedJson, {
-      defaultMethod: method,
-      defaultPath: path,
-      expectedStatusCodes,
-      expectedStatusReviewRequired
+      const prompt = buildTestPlanPrompt({
+        method,
+        path,
+        headers,
+        body,
+        expectedStatus,
+        sampleResponse,
+        businessRules,
+        categories: chunk.categories,
+        targetMin: chunk.targetMin,
+        targetMax: chunk.targetMax,
+        chunkIndex: i,
+        totalChunks: chunkPlans.length,
+        existingNames
+      });
+
+      try {
+        const response = await executeWithRetry(prompt);
+        const responseText = response.text || (response.candidates && response.candidates[0]?.content?.parts[0]?.text);
+        const parsedJson = extractJsonFromText(responseText);
+
+        const validatedChunk = validateAndNormalizeTestPlan(parsedJson, {
+          defaultMethod: method,
+          defaultPath: path,
+          expectedStatusCodes,
+          expectedStatusReviewRequired,
+          maxTests: depthPlan.maxTests
+        });
+
+        if (!suiteName && validatedChunk.suiteName) suiteName = validatedChunk.suiteName;
+        if (!summary && validatedChunk.summary) summary = validatedChunk.summary;
+        for (const a of validatedChunk.assumptions || []) {
+          if (!assumptions.includes(a)) assumptions.push(a);
+        }
+        for (const test of validatedChunk.tests) {
+          collectedTests.push(test);
+          if (test.name) existingNames.push(test.name);
+        }
+
+        emit({
+          type: 'chunk_done',
+          chunkIndex: i + 1,
+          totalChunks: chunkPlans.length,
+          rawCount: validatedChunk.tests.length,
+          totalSoFar: collectedTests.length,
+          elapsedMs: elapsed()
+        });
+      } catch (chunkErr) {
+        if (chunkErr?.name === 'AbortError' || signal?.aborted) throw createAbortError();
+        if (collectedTests.length > 0 && chunkPlans.length > 1) {
+          partialWarning = `Chunk ${i + 1}/${chunkPlans.length} failed (${chunkErr.message}); returning ${collectedTests.length} tests from completed chunks.`;
+          console.warn(`⚠️ ${partialWarning}`);
+          break;
+        }
+        throw chunkErr;
+      }
+    }
+
+    const categoryMinimums = chunkPlans.length > 1
+      ? { happy_path: 1 }
+      : {};
+    const { tests: dedupedTests, deduplicatedCount, categoryCounts } = dedupeAndPrioritizeTests(
+      collectedTests,
+      {
+        maxTests: depthPlan.maxTests,
+        categoryMinimums
+      }
+    );
+
+    const finalTests = dedupedTests.map((test, idx) => ({
+      ...test,
+      id: `test-${String(idx + 1).padStart(3, '0')}`
+    }));
+
+    emit({
+      type: 'dedupe',
+      beforeCount: collectedTests.length,
+      afterCount: finalTests.length,
+      deduplicatedCount,
+      categoryCounts
     });
 
-    validated.engine = `Gemma 4 (${modelName})`;
-    validated.isPredefinedDemo = false;
+    const finalPlan = {
+      suiteName: suiteName || 'API Behavior Verification Suite',
+      summary: summary || 'Automated test suite generated by Gemma 4',
+      assumptions,
+      tests: finalTests,
+      generatedAt: new Date().toISOString(),
+      totalCount: finalTests.length,
+      engine: `Gemma 4 (${modelName})`,
+      isPredefinedDemo: false,
+      depth: depthPlan.depth,
+      tier: depthPlan.tier,
+      maxTests: depthPlan.maxTests,
+      deduplicatedCount,
+      categoryCounts
+    };
 
-    return applyImportedExpectations(validated);
+    if (finalTests.length < depthPlan.targetMin) {
+      finalPlan.coverageNote = `Endpoint has limited input surface; returned ${finalTests.length} meaningful tests without padding.`;
+    }
+    if (partialWarning) {
+      finalPlan.warning = partialWarning;
+    }
+
+    const result = applyImportedExpectations(finalPlan);
+    emit({ type: 'complete', data: result });
+    return result;
   } catch (err) {
+    if (err?.name === 'AbortError' || signal?.aborted) {
+      throw createAbortError();
+    }
+
     console.error('Error generating test plan with Gemma 4:', err);
 
     // If quota or API key issue occurs during demo route, provide offline demo plan with warning
@@ -289,7 +571,9 @@ Generate a comprehensive, balanced collection of 8 to 12 realistic test cases ac
       console.warn('⚠️ Gemma API call failed. Falling back to Predefined Offline Demo Suite for demo endpoint.');
       const fallback = getOfflineDemoPlan();
       fallback.warning = `Live Gemma API call failed (${err.message}). Loaded deterministic demo suite so testing can continue.`;
-      return applyImportedExpectations(fallback);
+      const result = applyImportedExpectations(fallback);
+      emit({ type: 'complete', data: result });
+      return result;
     }
 
     throw new Error(`Gemma 4 test generation failed: ${err.message}`);

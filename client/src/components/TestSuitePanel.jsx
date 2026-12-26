@@ -8,10 +8,31 @@ import {
   CheckSquare,
   Square,
   Download,
-  Filter,
-  Loader2
+  Loader2,
+  ChevronDown,
+  ChevronRight
 } from 'lucide-react';
 import TestCaseCard from './TestCaseCard.jsx';
+
+const CATEGORY_LABELS = {
+  happy_path: 'Happy path',
+  missing_field: 'Missing field',
+  type_validation: 'Type validation',
+  boundary: 'Boundary',
+  business_rule: 'Business rule',
+  malformed_input: 'Malformed input',
+  inconsistent_data: 'Inconsistent data'
+};
+
+const STATUS_PILLS = [
+  ['all', 'All'],
+  ['review', 'Needs review'],
+  ['selected', 'Selected'],
+  ['passed', 'Passed'],
+  ['failed', 'Failed']
+];
+
+const SEVERITY_ORDER = ['high', 'medium', 'low'];
 
 export default function TestSuitePanel({
   testSuite,
@@ -26,12 +47,14 @@ export default function TestSuitePanel({
   onRunSingle,
   onInspectFailure,
   onOpenExport,
+  onConfirmTests,
   running
 }) {
   const [filterCategory, setFilterCategory] = useState('all');
+  const [filterSeverity, setFilterSeverity] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
-  const [showFilters, setShowFilters] = useState(false);
   const [expandAll, setExpandAll] = useState(false);
+  const [collapsedCategories, setCollapsedCategories] = useState([]);
 
   if (!testSuite?.tests?.length) {
     return (
@@ -46,25 +69,53 @@ export default function TestSuitePanel({
   const tests = testSuite.tests;
   const selectedCount = tests.filter(t => t.selected !== false).length;
   const categories = Array.from(new Set(tests.map(t => t.category)));
+  const severities = Array.from(new Set(tests.map(t => t.severity || 'medium')))
+    .sort((a, b) => {
+      const rank = (v) => {
+        const i = SEVERITY_ORDER.indexOf(v);
+        return i === -1 ? SEVERITY_ORDER.length : i;
+      };
+      return rank(a) - rank(b);
+    });
 
   const filteredTests = tests.filter(test => {
     if (filterCategory !== 'all' && test.category !== filterCategory) return false;
+    if (filterSeverity !== 'all' && (test.severity || 'medium') !== filterSeverity) return false;
     if (statusFilter === 'all') return true;
+    if (statusFilter === 'selected') return test.selected !== false;
+    if (statusFilter === 'review') return test.requiresReview && !test.confirmed;
 
     const testResult = results?.find(result => result.id === test.id);
     if (statusFilter === 'failed') return testResult?.status === 'FAIL' || testResult?.status === 'ERROR';
-    if (statusFilter === 'review') return test.requiresReview && !test.confirmed;
     if (statusFilter === 'passed') return testResult?.status === 'PASS';
     return true;
   });
 
-  const filterLabel = statusFilter === 'all'
-    ? 'All results'
-    : statusFilter === 'failed'
-      ? 'Failed'
-      : statusFilter === 'review'
-        ? 'Needs review'
-        : 'Passed';
+  // Group the visible tests by category, preserving first-appearance order.
+  const groupedTests = [];
+  for (const test of filteredTests) {
+    const group = groupedTests.find(g => g.category === test.category);
+    if (group) group.tests.push(test);
+    else groupedTests.push({ category: test.category, tests: [test] });
+  }
+
+  const visibleReviewTests = filteredTests.filter(t => t.requiresReview && !t.confirmed);
+
+  const toggleCategory = (category) => {
+    setCollapsedCategories(prev =>
+      prev.includes(category) ? prev.filter(c => c !== category) : [...prev, category]
+    );
+  };
+
+  const handleConfirmVisible = () => {
+    const ids = visibleReviewTests.map(t => t.id);
+    if (ids.length === 0) return;
+    if (typeof onConfirmTests === 'function') {
+      onConfirmTests(ids);
+    } else {
+      for (const id of ids) onUpdateTest(id, { confirmed: true });
+    }
+  };
 
   return (
     <div className="card">
@@ -116,9 +167,15 @@ export default function TestSuitePanel({
             <Square size={13} aria-hidden="true" />
             <span>None</span>
           </button>
-          <button type="button" onClick={() => setShowFilters(value => !value)} className="btn btn-secondary btn-sm" aria-expanded={showFilters}>
-            <Filter size={13} aria-hidden="true" />
-            <span>{filterLabel}</span>
+          <button
+            type="button"
+            onClick={handleConfirmVisible}
+            disabled={running || visibleReviewTests.length === 0}
+            className="btn btn-secondary btn-sm"
+            title="Confirm the expected behavior for every visible test that needs review"
+          >
+            <CheckCircle2 size={13} aria-hidden="true" />
+            <span>Confirm visible</span>
           </button>
           <button type="button" onClick={() => setExpandAll(value => !value)} className="btn btn-secondary btn-sm">
             <span>{expandAll ? 'Collapse details' : 'Expand details'}</span>
@@ -137,55 +194,83 @@ export default function TestSuitePanel({
         </button>
       </div>
 
-      {showFilters && (
-        <div className="suite-filters">
-          {[
-            ['all', 'All results'],
-            ['failed', 'Failed'],
-            ['review', 'Needs review'],
-            ['passed', 'Passed']
-          ].map(([value, label]) => (
-            <button
-              type="button"
-              key={value}
-              onClick={() => setStatusFilter(value)}
-              className={`filter-chip ${statusFilter === value ? 'filter-chip-active' : ''}`}
-            >
-              {label}
-            </button>
-          ))}
+      <div className="suite-filters">
+        {STATUS_PILLS.map(([value, label]) => (
+          <button
+            type="button"
+            key={value}
+            onClick={() => setStatusFilter(value)}
+            aria-pressed={statusFilter === value}
+            className={`filter-chip ${statusFilter === value ? 'filter-chip-active' : ''}`}
+          >
+            {label}
+          </button>
+        ))}
 
-          {categories.length > 1 && (
-            <select
-              value={filterCategory}
-              onChange={event => setFilterCategory(event.target.value)}
-              aria-label="Filter tests by category"
-              className="form-select filter-select"
-            >
-              <option value="all">All categories</option>
-              {categories.map(category => (
-                <option key={category} value={category}>{category.replaceAll('_', ' ')}</option>
-              ))}
-            </select>
-          )}
-        </div>
-      )}
+        <select
+          value={filterCategory}
+          onChange={event => setFilterCategory(event.target.value)}
+          aria-label="Filter tests by category"
+          className="form-select filter-select"
+        >
+          <option value="all">All categories</option>
+          {categories.map(category => (
+            <option key={category} value={category}>{CATEGORY_LABELS[category] || category.replaceAll('_', ' ')}</option>
+          ))}
+        </select>
+
+        <select
+          value={filterSeverity}
+          onChange={event => setFilterSeverity(event.target.value)}
+          aria-label="Filter tests by severity"
+          className="form-select filter-select"
+        >
+          <option value="all">All severities</option>
+          {severities.map(severity => (
+            <option key={severity} value={severity}>{severity}</option>
+          ))}
+        </select>
+      </div>
 
       <div>
-        {filteredTests.map(test => (
-          <TestCaseCard
-            key={test.id}
-            test={test}
-            result={results?.find(result => result.id === test.id)}
-            onToggleSelect={onToggleSelect}
-            onUpdateTest={onUpdateTest}
-            onRunSingle={onRunSingle}
-            onInspectFailure={onInspectFailure}
-            running={running}
-            isRunning={running && test.selected !== false}
-            forceExpand={expandAll}
-          />
-        ))}
+        {groupedTests.map(({ category, tests: groupTests }) => {
+          const expanded = !collapsedCategories.includes(category);
+          const label = CATEGORY_LABELS[category] || category.replaceAll('_', ' ');
+          return (
+            <section key={category} className="category-group" aria-label={`${label} tests`}>
+              <button
+                type="button"
+                className="category-group-head"
+                aria-expanded={expanded}
+                onClick={() => toggleCategory(category)}
+              >
+                <span className="category-group-toggle">
+                  {expanded
+                    ? <ChevronDown size={15} aria-hidden="true" />
+                    : <ChevronRight size={15} aria-hidden="true" />}
+                  <span>{label}</span>
+                </span>
+                <span className="category-group-count">
+                  {groupTests.length} {groupTests.length === 1 ? 'test' : 'tests'}
+                </span>
+              </button>
+              {expanded && groupTests.map(test => (
+                <TestCaseCard
+                  key={test.id}
+                  test={test}
+                  result={results?.find(result => result.id === test.id)}
+                  onToggleSelect={onToggleSelect}
+                  onUpdateTest={onUpdateTest}
+                  onRunSingle={onRunSingle}
+                  onInspectFailure={onInspectFailure}
+                  running={running}
+                  isRunning={running && test.selected !== false}
+                  forceExpand={expandAll}
+                />
+              ))}
+            </section>
+          );
+        })}
       </div>
 
       {filteredTests.length === 0 && (

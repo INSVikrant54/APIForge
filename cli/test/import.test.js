@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { importSpec, endpointToTest } from '../commands/import.js';
+import { importSpec, endpointToTest, parseImportOptions } from '../commands/import.js';
 
 const jsonFixture = readFileSync(new URL('./fixtures/oas3.json', import.meta.url), 'utf8');
 const yamlFixture = readFileSync(new URL('./fixtures/oas3.yaml', import.meta.url), 'utf8');
@@ -73,6 +73,63 @@ describe('OpenAPI import conversion', () => {
       assert.equal(suite.tests[0].name, 'Ping');
       assert.deepEqual(suite.tests[0].expected.statusCodes, [200]);
       assert.equal(suite.environments.default.targetBaseUrl, '');
+    } finally {
+      rmSync(dirname(out), { recursive: true, force: true });
+    }
+  });
+
+  it('parses --depth/--max-tests flags and defaults them to undefined', () => {
+    const defaults = parseImportOptions(['spec.json']);
+    assert.equal(defaults.depth, undefined);
+    assert.equal(defaults.maxTests, undefined);
+    assert.equal(defaults.specPath, 'spec.json');
+
+    const explicit = parseImportOptions(['spec.json', '--depth', 'Deep', '--max-tests=7']);
+    assert.equal(explicit.depth, 'deep');
+    assert.equal(explicit.maxTests, 7);
+
+    const bounds = parseImportOptions(['spec.json', '--depth=auto', '--max-tests', '60']);
+    assert.equal(bounds.depth, 'auto');
+    assert.equal(bounds.maxTests, 60);
+  });
+
+  it('rejects invalid --depth/--max-tests values', () => {
+    assert.throws(() => parseImportOptions(['spec.json', '--depth', 'extreme']), /Invalid --depth/);
+    assert.throws(() => parseImportOptions(['spec.json', '--depth', '']), /Invalid --depth|Missing value/);
+    assert.throws(() => parseImportOptions(['spec.json', '--max-tests', '0']), /Invalid --max-tests/);
+    assert.throws(() => parseImportOptions(['spec.json', '--max-tests', '61']), /Invalid --max-tests/);
+    assert.throws(() => parseImportOptions(['spec.json', '--max-tests', 'nope']), /Invalid --max-tests/);
+    assert.throws(() => parseImportOptions(['--max-tests', '5']), /Missing spec file/);
+  });
+
+  it('caps imported tests with --max-tests and reports the omitted count', () => {
+    const out = tempSuitePath();
+    try {
+      const result = importSpec(jsonFixture, { filePath: out, maxTests: 2 });
+      assert.equal(result.total, 2);
+      assert.equal(result.omittedCount, 1);
+      assert.equal(result.cap, 2);
+      assert.equal(result.suite.tests.length, 2);
+      const persisted = JSON.parse(readFileSync(out, 'utf8'));
+      assert.equal(persisted.tests.length, 2);
+    } finally {
+      rmSync(dirname(out), { recursive: true, force: true });
+    }
+  });
+
+  it('derives the import cap from --depth when --max-tests is absent', () => {
+    const out = tempSuitePath();
+    try {
+      // quick profile caps at 15, above this fixture's 3 endpoints: no omission.
+      const quick = importSpec(jsonFixture, { filePath: out, depth: 'quick' });
+      assert.equal(quick.total, 3);
+      assert.equal(quick.omittedCount, 0);
+
+      // An explicit max-tests always wins over the depth-derived cap.
+      const capped = importSpec(jsonFixture, { filePath: out, depth: 'deep', maxTests: 1 });
+      assert.equal(capped.total, 1);
+      assert.equal(capped.omittedCount, 2);
+      assert.equal(capped.cap, 1);
     } finally {
       rmSync(dirname(out), { recursive: true, force: true });
     }

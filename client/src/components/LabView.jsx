@@ -4,6 +4,7 @@ import ConfigPanel from './ConfigPanel.jsx';
 import OpenApiImportPanel from './OpenApiImportPanel.jsx';
 import PostmanImportPanel from './PostmanImportPanel.jsx';
 import TestSuitePanel from './TestSuitePanel.jsx';
+import LiveProgressBanner from './LiveProgressBanner.jsx';
 import { environmentSecrets } from '../utils/environments.js';
 import { redactText } from '../../../server/utils/environmentResolver.js';
 
@@ -16,7 +17,9 @@ export default function LabView({
   handleChooseOpenApiEndpoint, handleChooseOpenApiEndpoints, handleChoosePostmanRequest,
   handleLoadDemo, handleGeneratePlan, handleOpenApiImport, handleOpenPostmanImport,
   handleToggleSelect, handleSelectAll, handleDeselectAll, handleUpdateTest,
-  handleRunSelected, handleRunSingle, handleInspectFailure
+  handleRunSelected, handleRunSingle, handleInspectFailure,
+  depth, setDepth, concurrency, setConcurrency, delayMs, setDelayMs,
+  progress, handleCancelProgress, handleDismissProgress, handleConfirmTests
 }) {
   return (
     batch ? (
@@ -88,10 +91,21 @@ export default function LabView({
             loading={loadingPlan}
             error={planError}
             activeModel={activeModel}
+            depth={depth}
+            onDepthChange={setDepth}
+            concurrency={concurrency}
+            onConcurrencyChange={setConcurrency}
+            delayMs={delayMs}
+            onDelayChange={setDelayMs}
           />
         </div>
 
         <div className="panel-right">
+          <LiveProgressBanner
+            progress={progress}
+            onCancel={handleCancelProgress}
+            onDismiss={handleDismissProgress}
+          />
           <TestSuitePanel
             testSuite={testSuite}
             results={results}
@@ -101,6 +115,7 @@ export default function LabView({
             onSelectAll={handleSelectAll}
             onDeselectAll={handleDeselectAll}
             onUpdateTest={handleUpdateTest}
+            onConfirmTests={handleConfirmTests}
             onRunSelected={handleRunSelected}
             onRunSingle={handleRunSingle}
             onInspectFailure={handleInspectFailure}

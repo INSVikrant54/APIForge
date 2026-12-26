@@ -12,6 +12,8 @@ export async function runTest({
   variables = {},
   timeoutMs,
   localPort,
+  concurrency,
+  delayMs,
   execute
 } = {}) {
   const resolvedTests = resolveSuiteTests(tests, variables);
@@ -23,6 +25,10 @@ export async function runTest({
   };
   if (timeoutMs !== undefined) options.timeoutMs = timeoutMs;
   if (localPort !== undefined) options.localPort = localPort;
+  // Bounded runner pacing: forwarded verbatim; the shared runner clamps
+  // concurrency to [1, 5] and delayMs to [0, 5000] and defaults to 1 / 0.
+  if (concurrency !== undefined) options.concurrency = concurrency;
+  if (delayMs !== undefined) options.delayMs = delayMs;
   // The server executor sets `redirect: 'manual'`; redirects are never followed.
   if (execute !== undefined) options.execute = execute;
 
