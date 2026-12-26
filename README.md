@@ -4,9 +4,12 @@
 
 [![CI](https://github.com/INSVikrant54/APIForge/actions/workflows/ci.yml/badge.svg)](https://github.com/INSVikrant54/APIForge/actions/workflows/ci.yml)
 [![Version](https://img.shields.io/badge/version-2.1.0-blue.svg)](https://github.com/INSVikrant54/APIForge/releases)
+[![Live Demo](https://img.shields.io/badge/demo-live-success.svg)](https://apiforge-ofwf.onrender.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 APIForge is a developer workbench for finding API edge cases. Google Gemini or Gemma models propose tests; a **deterministic backend execution engine** sends real HTTP requests and evaluates the results.
+
+**Live demo:** [https://apiforge-ofwf.onrender.com/](https://apiforge-ofwf.onrender.com/) — try the built-in vulnerable/safe order API right in the browser.
 
 Developers provide an API endpoint, a sample payload, and business rules written in plain English — or import an OpenAPI 3.0.x / Swagger 2.0 spec to pre-fill endpoints, request bodies, and expected status codes. APIForge proposes adversarial edge cases across 7 categories, lets developers inspect and fine-tune assertions, executes real HTTP requests with SSRF target checks, and exports regression suites that can be run in CI.
 
