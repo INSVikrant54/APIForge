@@ -30,6 +30,16 @@ describe('validateAndNormalizeTestPlan', () => {
   });
 
   describe('test count capping', () => {
+    const makeRawTests = (count) =>
+      Array.from({ length: count }, (_, index) => ({
+        id: `t-${index + 1}`,
+        name: `Test ${index + 1}`,
+        category: 'happy_path',
+        severity: 'low',
+        request: { method: 'GET', path: `/items/${index + 1}` },
+        expected: { statusCode: 200 }
+      }));
+
     it('caps tests at 15 items when given 20 tests and sets totalCount to 15', () => {
       const tests = Array.from({ length: 20 }, (_, index) => ({
         id: `t-${index + 1}`,
@@ -46,6 +56,86 @@ describe('validateAndNormalizeTestPlan', () => {
       assert.equal(result.totalCount, 15);
       assert.equal(result.tests[0].id, 't-1');
       assert.equal(result.tests[14].id, 't-15');
+    });
+
+    it('preserves the default cap of 15 when maxTests is absent', () => {
+      const result = validateAndNormalizeTestPlan({ tests: makeRawTests(30) }, {});
+      assert.equal(result.tests.length, 15);
+      assert.equal(result.totalCount, 15);
+    });
+
+    it('honors a configurable contextConfig.maxTests cap', () => {
+      const result = validateAndNormalizeTestPlan(
+        { tests: makeRawTests(30) },
+        { maxTests: 20 }
+      );
+
+      assert.equal(result.tests.length, 20);
+      assert.equal(result.totalCount, 20);
+      assert.equal(result.tests[0].id, 't-1');
+      assert.equal(result.tests[19].id, 't-20');
+    });
+
+    it('applies a smaller configurable cap before normalization', () => {
+      const result = validateAndNormalizeTestPlan(
+        { tests: makeRawTests(10) },
+        { maxTests: 3 }
+      );
+
+      assert.equal(result.tests.length, 3);
+      assert.deepEqual(result.tests.map((t) => t.id), ['t-1', 't-2', 't-3']);
+    });
+
+    it('clamps maxTests to [1, 60]', () => {
+      const high = validateAndNormalizeTestPlan(
+        { tests: makeRawTests(70) },
+        { maxTests: 999 }
+      );
+      assert.equal(high.tests.length, 60);
+      assert.equal(high.tests[59].id, 't-60');
+
+      for (const tooSmall of [0, -5]) {
+        const low = validateAndNormalizeTestPlan(
+          { tests: makeRawTests(10) },
+          { maxTests: tooSmall }
+        );
+        assert.equal(low.tests.length, 1);
+        assert.equal(low.tests[0].id, 't-1');
+      }
+    });
+
+    it('truncates float maxTests and accepts numeric strings', () => {
+      const floated = validateAndNormalizeTestPlan(
+        { tests: makeRawTests(30) },
+        { maxTests: 20.9 }
+      );
+      assert.equal(floated.tests.length, 20);
+
+      const stringy = validateAndNormalizeTestPlan(
+        { tests: makeRawTests(30) },
+        { maxTests: '25' }
+      );
+      assert.equal(stringy.tests.length, 25);
+    });
+
+    it('falls back to 15 for invalid maxTests values', () => {
+      for (const invalid of [undefined, null, NaN, Infinity, 'abc', '', {}, []]) {
+        const result = validateAndNormalizeTestPlan(
+          { tests: makeRawTests(30) },
+          { maxTests: invalid }
+        );
+        assert.equal(result.tests.length, 15, `maxTests=${String(invalid)}`);
+        assert.equal(result.totalCount, 15);
+      }
+    });
+
+    it('leaves plans shorter than the cap untouched', () => {
+      const result = validateAndNormalizeTestPlan(
+        { tests: makeRawTests(5) },
+        { maxTests: 45 }
+      );
+      assert.equal(result.tests.length, 5);
+      assert.equal(result.totalCount, 5);
     });
   });
 

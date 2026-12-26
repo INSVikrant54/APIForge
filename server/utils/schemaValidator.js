@@ -90,8 +90,19 @@ export function validateAndNormalizeTestPlan(rawPlan, contextConfig = {}) {
     throw new Error('Test plan must contain at least one valid test case');
   }
 
-  // Cap tests at 15 max to avoid unbounded execution overhead
-  const cappedTests = rawTests.slice(0, 15);
+  // Cap tests to avoid unbounded execution overhead. Callers may raise or
+  // lower the cap via contextConfig.maxTests (clamped [1, 60]); absent or
+  // non-numeric values preserve the historical default of 15.
+  const rawMaxTests = contextConfig.maxTests;
+  const requestedMaxTests =
+    typeof rawMaxTests === 'number' ||
+    (typeof rawMaxTests === 'string' && rawMaxTests.trim() !== '')
+      ? Number(rawMaxTests)
+      : NaN;
+  const maxTests = Number.isFinite(requestedMaxTests)
+    ? Math.min(60, Math.max(1, Math.trunc(requestedMaxTests)))
+    : 15;
+  const cappedTests = rawTests.slice(0, maxTests);
   const validatedTests = [];
 
   cappedTests.forEach((t, idx) => {
