@@ -11,13 +11,33 @@ import {
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 
+const DEPTH_OPTIONS = [
+  ['auto', 'Auto'],
+  ['quick', 'Quick'],
+  ['standard', 'Standard'],
+  ['deep', 'Deep']
+];
+
+const DEPTH_HINTS = {
+  auto: 'auto-sized (about 8–42)',
+  quick: '~8–12',
+  standard: '~18–22',
+  deep: '~35–42'
+};
+
 export default function ConfigPanel({
   config,
   onChangeConfig,
   onGeneratePlan,
   loading,
   error,
-  activeModel = 'gemini-3.5-flash-lite'
+  activeModel = 'gemini-3.5-flash-lite',
+  depth = 'auto',
+  onDepthChange,
+  concurrency = 1,
+  onConcurrencyChange,
+  delayMs = 0,
+  onDelayChange
 }) {
   const [activeTab, setActiveTab] = useState('body'); // 'body' | 'headers' | 'response'
   const [formatErrors, setFormatErrors] = useState({
@@ -666,10 +686,82 @@ export default function ConfigPanel({
         />
       </div>
 
+      {/* Test depth selector */}
+      <div className="form-group" style={{ marginTop: '0.75rem' }}>
+        <span className="form-label" id="test-depth-label">Test depth</span>
+        <div
+          className="depth-selector"
+          role="radiogroup"
+          aria-labelledby="test-depth-label"
+        >
+          {DEPTH_OPTIONS.map(([value, label]) => {
+            const isSelected = depth === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                onClick={() => onDepthChange?.(value)}
+                className={`filter-chip ${isSelected ? 'filter-chip-active' : ''}`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+        <p className="form-hint" style={{ marginTop: '0.35rem' }}>
+          Targets are caps — simple APIs won’t be padded.
+        </p>
+      </div>
+
+      {/* Advanced runner controls */}
+      <details style={{ marginTop: '0.25rem' }}>
+        <summary style={{ cursor: 'pointer', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+          Advanced runner controls
+        </summary>
+        <div className="advanced-runner-grid">
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label className="form-label" htmlFor="runner-concurrency">Concurrency</label>
+            <input
+              id="runner-concurrency"
+              type="number"
+              className="form-input"
+              min={1}
+              max={5}
+              step={1}
+              value={concurrency}
+              aria-describedby="runner-concurrency-hint"
+              onChange={(e) => onConcurrencyChange?.(e.target.value === '' ? '' : Number(e.target.value))}
+            />
+            <p id="runner-concurrency-hint" className="form-hint">
+              Tests in flight at once (1–5, default 1).
+            </p>
+          </div>
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label className="form-label" htmlFor="runner-delay">Pacing delay ms</label>
+            <input
+              id="runner-delay"
+              type="number"
+              className="form-input"
+              min={0}
+              max={5000}
+              step={100}
+              value={delayMs}
+              aria-describedby="runner-delay-hint"
+              onChange={(e) => onDelayChange?.(e.target.value === '' ? '' : Number(e.target.value))}
+            />
+            <p id="runner-delay-hint" className="form-hint">
+              Pause between tests (0–5000 ms, default 0).
+            </p>
+          </div>
+        </div>
+      </details>
+
       {/* CTA Button */}
       <div style={{ marginTop: '1rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>
-          {activeModel} will generate ~8–12 structured edge cases
+          {activeModel} will generate {DEPTH_HINTS[depth] || DEPTH_HINTS.auto} structured edge cases
         </div>
 
         <button

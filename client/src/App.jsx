@@ -45,10 +45,12 @@ export default function App() {
     batch, results, summary, loadingPlan, runningTests, planError, banner, setBanner,
     inspectingFailure, setInspectingFailure, failureExplanation, explainingFailure,
     exportModalOpen, setExportModalOpen,
+    depth, setDepth, concurrency, setConcurrency, delayMs, setDelayMs,
+    progress, handleCancelProgress, handleDismissProgress,
     handleGeneratePlan, handleLoadDemo, handleOpenApiImport, handleOpenPostmanImport,
     handleChooseOpenApiEndpoint, handleChooseOpenApiEndpoints, handleOpenBatchEntry,
     handleChoosePostmanRequest, handleToggleSelect, handleSelectAll, handleDeselectAll,
-    handleUpdateTest, handleRunSelected, handleRunSingle, handleInspectFailure,
+    handleUpdateTest, handleConfirmTests, handleRunSelected, handleRunSingle, handleInspectFailure,
     handleExplainFailure, handleLoadRecentRun, handleBackToStart
   } = useTestSuite({
     configRef, setConfig, setCurrentTab, batchRunIdRef, aiSettings, health, timeoutMs, recordRunToHistory
@@ -190,9 +192,19 @@ export default function App() {
               handleSelectAll={handleSelectAll}
               handleDeselectAll={handleDeselectAll}
               handleUpdateTest={handleUpdateTest}
+              handleConfirmTests={handleConfirmTests}
               handleRunSelected={handleRunSelected}
               handleRunSingle={handleRunSingle}
               handleInspectFailure={handleInspectFailure}
+              depth={depth}
+              setDepth={setDepth}
+              concurrency={concurrency}
+              setConcurrency={setConcurrency}
+              delayMs={delayMs}
+              setDelayMs={setDelayMs}
+              progress={progress}
+              handleCancelProgress={handleCancelProgress}
+              handleDismissProgress={handleDismissProgress}
             />
           )}
 

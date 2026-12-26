@@ -20,7 +20,7 @@ test('demo run exposes durations and opens failure details', async ({ page }) =>
   console.log('DIALOG COUNT AFTER INSPECT:', await page.getByRole('dialog').count());
   await expect(page.getByRole('dialog')).toBeVisible();
   await expect(page.getByText('RESPONSE TIME')).toBeVisible();
-  await expect(page.getByText(/ms$/).first()).toBeVisible();
+  await expect(page.getByRole('dialog').getByText(/ms$/).first()).toBeVisible();
 
   await page.screenshot({ path: 'test-results/dark-failure-modal.png', fullPage: true });
   await page.getByRole('button', { name: /close/i }).click();

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { PRESETS } from '../utils/presets.js';
 import { buildConfigFromEndpoint } from '../utils/openApiEndpoint.js';
 import { runBatch } from '../utils/batchRunner.js';
@@ -43,6 +43,122 @@ export function useTestSuite({
   const [failureExplanation, setFailureExplanation] = useState(null);
   const [explainingFailure, setExplainingFailure] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
+  // Generation depth + runner pacing, owned here so every generation/run path
+  // (single, demo, batch) uses the same settings. Values are sent verbatim;
+  // the server clamps concurrency to [1, 5] and delayMs to [0, 5000].
+  const [depth, setDepth] = useState('auto');
+  const [concurrency, setConcurrency] = useState(1);
+  const [delayMs, setDelayMs] = useState(0);
+  // Live streamed progress ({ mode: 'generation' | 'execution', ... }) driving
+  // LiveProgressBanner; null when idle.
+  const [progress, setProgress] = useState(null);
+  const abortRef = useRef(null);
+
+  const isAbortError = (err) => err?.name === 'AbortError';
+
+  const handleCancelProgress = () => {
+    abortRef.current?.abort();
+  };
+
+  const handleDismissProgress = () => setProgress(null);
+
+  const applyGenerationProgress = (event) => {
+    if (!event || typeof event !== 'object') return;
+    setProgress((prev) => {
+      const base = prev && prev.mode === 'generation'
+        ? prev
+        : {
+            mode: 'generation',
+            stage: 'starting',
+            startedAt: Date.now(),
+            chunkIndex: 0,
+            totalChunks: 0,
+            totalSoFar: 0,
+            deduplicatedCount: null
+          };
+      switch (event.type) {
+        case 'start':
+          return {
+            ...base,
+            stage: 'starting',
+            depth: event.depth,
+            tier: event.tier,
+            targetMin: event.targetMin,
+            targetMax: event.targetMax,
+            maxTests: event.maxTests,
+            totalChunks: event.totalChunks || base.totalChunks
+          };
+        case 'chunk_start':
+          return { ...base, stage: 'chunk_start', chunkIndex: event.chunkIndex, totalChunks: event.totalChunks };
+        case 'chunk_done':
+          return {
+            ...base,
+            stage: 'chunk_done',
+            chunkIndex: event.chunkIndex,
+            totalChunks: event.totalChunks,
+            totalSoFar: event.totalSoFar
+          };
+        case 'dedupe':
+          return { ...base, stage: 'dedupe', deduplicatedCount: event.deduplicatedCount, totalSoFar: event.afterCount };
+        case 'complete':
+          return {
+            ...base,
+            stage: 'complete',
+            completedAt: Date.now(),
+            totalSoFar: event.data?.tests?.length ?? base.totalSoFar,
+            deduplicatedCount: Number.isFinite(event.data?.deduplicatedCount)
+              ? event.data.deduplicatedCount
+              : base.deduplicatedCount
+          };
+        default:
+          return base;
+      }
+    });
+  };
+
+  /** Shared streamed generation path for the manual and demo flows. */
+  const runGeneration = async (sourceConfig) => {
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setLoadingPlan(true);
+    setPlanError(null);
+    setBanner(null);
+    setResults(null);
+    setSummary(null);
+    setProgress({
+      mode: 'generation',
+      stage: 'starting',
+      startedAt: Date.now(),
+      chunkIndex: 0,
+      totalChunks: 0,
+      totalSoFar: 0,
+      deduplicatedCount: null
+    });
+
+    try {
+      const plan = await generateTestPlanApi({
+        ...buildGenerationConfig(sourceConfig),
+        depth,
+        maxTests: sourceConfig.maxTests,
+        useOfflineDemo: fallbackToOffline()
+      }, aiSettings, { onProgress: applyGenerationProgress, signal: controller.signal });
+      setTestSuite(plan);
+      setCurrentTab('lab');
+      return plan;
+    } catch (err) {
+      if (isAbortError(err) || controller.signal.aborted) {
+        // User cancelled: clear the banner silently, keep the workspace.
+        setProgress(null);
+      } else {
+        setPlanError(err.message);
+        setProgress(null);
+      }
+      return null;
+    } finally {
+      setLoadingPlan(false);
+      if (abortRef.current === controller) abortRef.current = null;
+    }
+  };
 
   const fallbackToOffline = () => {
     const isCustomActive = !aiSettings.useServerKey && aiSettings.customKey;
@@ -50,24 +166,7 @@ export function useTestSuite({
   };
 
   const handleGeneratePlan = async () => {
-    setLoadingPlan(true);
-    setPlanError(null);
-    setBanner(null);
-    setResults(null);
-    setSummary(null);
-
-    try {
-      const plan = await generateTestPlanApi({
-        ...buildGenerationConfig(configRef.current),
-        useOfflineDemo: fallbackToOffline()
-      }, aiSettings);
-      setTestSuite(plan);
-      setCurrentTab('lab');
-    } catch (err) {
-      setPlanError(err.message);
-    } finally {
-      setLoadingPlan(false);
-    }
+    await runGeneration(configRef.current);
   };
 
   const handleLoadDemo = async () => {
@@ -84,24 +183,8 @@ export function useTestSuite({
     };
     setConfig(nextConfig);
 
-    setLoadingPlan(true);
-    setPlanError(null);
-    setResults(null);
-    setSummary(null);
-
-    try {
-      const plan = await generateTestPlanApi({
-        ...buildGenerationConfig(nextConfig),
-        useOfflineDemo: fallbackToOffline()
-      }, aiSettings);
-      setTestSuite(plan);
-      setCustomRequestStarted(false);
-      setCurrentTab('lab');
-    } catch (err) {
-      setPlanError(err.message);
-    } finally {
-      setLoadingPlan(false);
-    }
+    const plan = await runGeneration(nextConfig);
+    if (plan) setCustomRequestStarted(false);
   };
 
   const handleOpenApiImport = () => {
@@ -159,6 +242,8 @@ export function useTestSuite({
         prepare: (endpoint) => buildConfigFromEndpoint(configRef.current, endpoint),
         generate: (preparedConfig) => generateTestPlanApi({
           ...buildGenerationConfig(preparedConfig),
+          depth,
+          maxTests: preparedConfig.maxTests,
           useOfflineDemo: fallbackToOffline()
         }, aiSettings),
         execute: async (preparedConfig, plan) => {
@@ -166,6 +251,8 @@ export function useTestSuite({
             targetBaseUrl: resolvedBaseUrl(preparedConfig),
             tests: plan.tests || [],
             timeoutMs,
+            concurrency,
+            delayMs,
             environment: currentEnvironment(preparedConfig),
             auth: currentAuth(preparedConfig),
             values: environmentValues(preparedConfig)
@@ -265,30 +352,86 @@ export function useTestSuite({
     setTestSuite({ ...testSuite, tests: updated });
   };
 
+  const handleConfirmTests = (testIds) => {
+    if (!Array.isArray(testIds) || testIds.length === 0) return;
+    const confirmedIds = new Set(testIds);
+    setTestSuite(prev => (prev
+      ? { ...prev, tests: (prev.tests || []).map(t => (confirmedIds.has(t.id) ? { ...t, confirmed: true } : t)) }
+      : prev));
+  };
+
   const handleRunSelected = async () => {
     if (!testSuite) return;
+    const config = configRef.current;
+    const secrets = environmentSecrets(config);
+    const executableCount = testSuite.tests.filter(
+      t => t.selected !== false && !(t.requiresReview && !t.confirmed)
+    ).length;
+
+    const controller = new AbortController();
+    abortRef.current = controller;
     setRunningTests(true);
     setBanner(null);
+    setProgress({
+      mode: 'execution',
+      stage: 'running',
+      startedAt: Date.now(),
+      currentTestName: null,
+      completed: 0,
+      total: executableCount,
+      passed: 0,
+      failed: 0,
+      errors: 0,
+      etaMs: null
+    });
+
+    const applyRunProgress = (event) => {
+      if (!event || typeof event !== 'object') return;
+      if (event.type === 'test_start') {
+        setProgress(prev => (prev ? { ...prev, currentTestName: event.name } : prev));
+      } else if (event.type === 'test_done') {
+        // Incremental update: the card shows its result as soon as it lands.
+        if (event.result) {
+          const safeResult = redactSecrets([event.result], secrets)[0];
+          setResults(prev => [...(prev || []).filter(r => r.id !== safeResult.id), safeResult]);
+        }
+        setProgress(prev => (prev ? {
+          ...prev,
+          currentTestName: event.name,
+          completed: event.completed,
+          total: event.total,
+          passed: event.passed,
+          failed: event.failed,
+          errors: event.errors,
+          etaMs: event.etaMs
+        } : prev));
+      }
+    };
 
     try {
-      const config = configRef.current;
       const runnerRes = await runTestsApi({
         targetBaseUrl: resolvedBaseUrl(config),
         tests: testSuite.tests,
         timeoutMs,
+        concurrency,
+        delayMs,
         environment: currentEnvironment(config),
         auth: currentAuth(config),
         values: environmentValues(config)
-      });
+      }, { onProgress: applyRunProgress, signal: controller.signal });
 
-      const safeResults = redactSecrets(runnerRes.results || [], environmentSecrets(config));
+      const safeResults = redactSecrets(runnerRes.results || [], secrets);
       setSummary(runnerRes.summary);
       setResults(safeResults);
-      recordRunToHistory(testSuite, runnerRes.summary, safeResults, config.path, environmentSecrets(config));
+      recordRunToHistory(testSuite, runnerRes.summary, safeResults, config.path, secrets);
     } catch (err) {
-      setBanner({ message: `Execution failed: ${err.message}. The backend runner did not respond — confirm the API server is up and retry.` });
+      if (!(isAbortError(err) || controller.signal.aborted)) {
+        setBanner({ message: `Execution failed: ${err.message}. The backend runner did not respond — confirm the API server is up and retry.` });
+      }
     } finally {
       setRunningTests(false);
+      setProgress(null);
+      if (abortRef.current === controller) abortRef.current = null;
     }
   };
 
@@ -300,6 +443,8 @@ export function useTestSuite({
         targetBaseUrl: resolvedBaseUrl(config),
         tests: [{ ...test, selected: true }],
         timeoutMs,
+        concurrency,
+        delayMs,
         environment: currentEnvironment(config),
         auth: currentAuth(config),
         values: environmentValues(config)
@@ -360,6 +505,9 @@ export function useTestSuite({
   };
 
   const handleBackToStart = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setProgress(null);
     batchRunIdRef.current += 1;
     setBatch(null);
     setTestSuite(null);
@@ -388,11 +536,15 @@ export function useTestSuite({
     inspectingFailure, setInspectingFailure,
     failureExplanation, explainingFailure,
     exportModalOpen, setExportModalOpen,
+    depth, setDepth,
+    concurrency, setConcurrency,
+    delayMs, setDelayMs,
+    progress, handleCancelProgress, handleDismissProgress,
     handleGeneratePlan, handleLoadDemo,
     handleOpenApiImport, handleOpenPostmanImport,
     handleChooseOpenApiEndpoint, handleChooseOpenApiEndpoints,
     handleOpenBatchEntry, handleChoosePostmanRequest,
-    handleToggleSelect, handleSelectAll, handleDeselectAll, handleUpdateTest,
+    handleToggleSelect, handleSelectAll, handleDeselectAll, handleUpdateTest, handleConfirmTests,
     handleRunSelected, handleRunSingle,
     handleInspectFailure, handleExplainFailure,
     handleLoadRecentRun, handleBackToStart

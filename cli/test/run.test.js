@@ -147,4 +147,88 @@ describe('run command with injected execute', () => {
     assert.throws(() => parseRunOptions(['--format', 'xml']), /Unknown output format/);
     assert.throws(() => parseRunOptions(['--timeout', 'nope']), /Invalid --timeout/);
   });
+
+  it('parses --concurrency/--delay-ms with defaults 1 and 0', () => {
+    const defaults = parseRunOptions(['suite.json']);
+    assert.equal(defaults.concurrency, 1);
+    assert.equal(defaults.delayMs, 0);
+
+    const explicit = parseRunOptions(['--concurrency', '3', '--delay-ms=250']);
+    assert.equal(explicit.concurrency, 3);
+    assert.equal(explicit.delayMs, 250);
+
+    const bounds = parseRunOptions(['--concurrency=5', '--delay-ms', '5000']);
+    assert.equal(bounds.concurrency, 5);
+    assert.equal(bounds.delayMs, 5000);
+  });
+
+  it('rejects out-of-range or non-numeric --concurrency/--delay-ms values', () => {
+    assert.throws(() => parseRunOptions(['--concurrency', '0']), /Invalid --concurrency/);
+    assert.throws(() => parseRunOptions(['--concurrency', '6']), /Invalid --concurrency/);
+    assert.throws(() => parseRunOptions(['--concurrency', 'nope']), /Invalid --concurrency/);
+    assert.throws(() => parseRunOptions(['--concurrency', '2.5']), /Invalid --concurrency/);
+    assert.throws(() => parseRunOptions(['--delay-ms', '-1']), /Invalid --delay-ms/);
+    assert.throws(() => parseRunOptions(['--delay-ms', '5001']), /Invalid --delay-ms/);
+    assert.throws(() => parseRunOptions(['--delay-ms', 'abc']), /Invalid --delay-ms/);
+  });
+
+  it('forwards concurrency to the runner (bounded in-flight executions)', async () => {
+    const tests = [1, 2, 3, 4].map((n) => baseTest({
+      id: `t-${n}`,
+      name: `Sample ${n}`,
+      request: { method: 'GET', path: `/ping-${n}`, headers: {}, body: null }
+    }));
+
+    async function measureMaxActive(options) {
+      let active = 0;
+      let maxActive = 0;
+      const execute = async () => {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        active -= 1;
+        return {
+          success: true,
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          body: { ok: true },
+          durationMs: 25
+        };
+      };
+      const out = await executeRun({ suite: makeSuite(tests), options, execute });
+      assert.equal(out.exitCode, 0);
+      return maxActive;
+    }
+
+    assert.equal(await measureMaxActive({ format: 'text', concurrency: 1, delayMs: 0 }), 1);
+    assert.equal(await measureMaxActive({ format: 'text', concurrency: 2, delayMs: 0 }), 2);
+  });
+
+  it('applies --delay-ms pacing between sequential tests', async () => {
+    const tests = [1, 2, 3].map((n) => baseTest({
+      id: `t-${n}`,
+      name: `Sample ${n}`,
+      request: { method: 'GET', path: `/ping-${n}`, headers: {}, body: null }
+    }));
+    const execute = async () => ({
+      success: true,
+      status: 200,
+      statusText: 'OK',
+      headers: {},
+      body: { ok: true },
+      durationMs: 1
+    });
+
+    const started = Date.now();
+    const out = await executeRun({
+      suite: makeSuite(tests),
+      options: { format: 'text', concurrency: 1, delayMs: 60 },
+      execute
+    });
+    const elapsed = Date.now() - started;
+    assert.equal(out.exitCode, 0);
+    // Two inter-test pauses of 60ms must be observable (with slack).
+    assert.ok(elapsed >= 100, `expected pacing delay to apply, only ${elapsed}ms elapsed`);
+  });
 });

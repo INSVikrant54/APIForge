@@ -5,7 +5,7 @@
 
 import { existsSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseArgs } from '../lib/args.js';
+import { parseArgs, parseBoundedIntegerFlag } from '../lib/args.js';
 import { readSuite, resolveEnvironmentDetails, DEFAULT_SUITE_FILENAME } from '../lib/suite.js';
 import { runTest } from '../lib/runTest.js';
 import { decideExitCode, formatOutput, FORMATS, DEFAULT_FORMAT } from '../lib/output.js';
@@ -28,12 +28,14 @@ Options:
   --output <file>     Write the report to a file instead of stdout
   --ci                Non-interactive mode; defaults --format to junit
   --timeout <ms>      Per-request timeout in milliseconds (default: 6000)
+  --concurrency <n>   Tests in flight at once (1-5, default: 1)
+  --delay-ms <ms>     Pause between tests in milliseconds (0-5000, default: 0)
 
 Default suite file: ${DEFAULT_SUITE_FILENAME}`;
 
 export function parseRunOptions(argv = []) {
   const { flags, positionals } = parseArgs(argv, {
-    valueFlags: ['env', 'format', 'output', 'timeout'],
+    valueFlags: ['env', 'format', 'output', 'timeout', 'concurrency', 'delay-ms'],
     multiValueFlags: ['secret'],
     booleanFlags: ['ci']
   });
@@ -55,6 +57,13 @@ export function parseRunOptions(argv = []) {
     }
   }
 
+  const concurrency = flags.concurrency !== undefined
+    ? parseBoundedIntegerFlag(flags.concurrency, 'concurrency', 1, 5)
+    : 1;
+  const delayMs = flags['delay-ms'] !== undefined
+    ? parseBoundedIntegerFlag(flags['delay-ms'], 'delay-ms', 0, 5000)
+    : 0;
+
   return {
     suitePath: positionals[0]
       ? resolve(process.cwd(), positionals[0])
@@ -64,7 +73,9 @@ export function parseRunOptions(argv = []) {
     format,
     output: flags.output ? resolve(process.cwd(), flags.output) : null,
     ci,
-    timeoutMs
+    timeoutMs,
+    concurrency,
+    delayMs
   };
 }
 
@@ -87,6 +98,8 @@ export async function executeRun({ suite, options = {}, execute } = {}) {
     variables: values,
     timeoutMs: options.timeoutMs,
     localPort: options.localPort,
+    concurrency: options.concurrency,
+    delayMs: options.delayMs,
     execute
   });
   const safeResult = redactSecrets(result, secretValues);
