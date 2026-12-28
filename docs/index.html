@@ -6,7 +6,7 @@
   <title>APIForge — Deterministic API Edge-Case Verification</title>
   <meta name="description" content="AI proposes adversarial edge cases from plain-English business rules, OpenAPI 3.0/3.1 specs, or Postman v2.1 collections. A deterministic HTTP runner and assertion engine decide pass or fail." />
   <meta property="og:title" content="APIForge — Find out how your API really behaves." />
-  <meta property="og:description" content="AI proposes edge cases; a deterministic HTTP runner decides pass or fail. Try the built-in vulnerable/safe Order API sandbox in your browser." />
+  <meta property="og:description" content="AI proposes edge cases; a deterministic HTTP runner decides pass or fail. Try the interactive Order API sandbox, SSRF URL tester, and NDJSON stream simulator." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://insvikrant54.github.io/APIForge/" />
   <meta name="twitter:card" content="summary" />
@@ -41,8 +41,8 @@
       </a>
 
       <nav class="nav-links" aria-label="Primary">
-        <a href="#workflow" class="hide-mobile">Workflow</a>
-        <a href="#security" class="hide-mobile">Security</a>
+        <a href="#stream" class="hide-mobile">Streaming</a>
+        <a href="#security" class="hide-mobile">SSRF Guard</a>
         <a href="#cli" class="hide-mobile">CLI</a>
         <a href="#compare" class="hide-mobile">Compare</a>
         <button type="button" id="theme-toggle" class="icon-btn" role="switch" aria-checked="false" aria-label="Switch to light theme" title="Toggle light/dark theme">
@@ -91,41 +91,69 @@
           </p>
         </div>
 
-        <div class="workbench" aria-label="Interactive simulation of the APIForge Order API sandbox">
+        <div class="workbench" aria-label="Interactive Order API sandbox runner">
           <div class="workbench-top">
             <div class="workbench-endpoint">
               <span class="method-pill method-post">POST</span>
               <code class="workbench-path">/api/demo/orders</code>
             </div>
             <div class="workbench-controls">
-              <div class="mode-switch" role="radiogroup" aria-label="Sandbox backend mode">
+              <div class="mode-switch sliding-group" data-sliding role="radiogroup" aria-label="Sandbox backend mode">
+                <span class="sliding-indicator" aria-hidden="true"></span>
                 <button type="button" class="mode-btn is-active" role="radio" aria-checked="true" data-mode="vulnerable">Vulnerable</button>
                 <button type="button" class="mode-btn" role="radio" aria-checked="false" data-mode="safe">Safe</button>
               </div>
-              <button type="button" id="sim-run" class="btn-run">Re-run</button>
+              <button type="button" id="sim-run" class="btn-run">Run checks</button>
             </div>
           </div>
 
-          <div class="workbench-rule">
-            <span class="rule-label">Rule</span>
-            <span>Quantity &gt; 0, non-negative price, total equals qty &times; price.</span>
-          </div>
+          <form class="payload-bar" id="payload-form" aria-label="Edit custom request payload">
+            <div class="payload-fields">
+              <label class="field">
+                <span>productId</span>
+                <input id="inp-product" type="text" value="101" inputmode="numeric" autocomplete="off" />
+              </label>
+              <label class="field">
+                <span>quantity</span>
+                <input id="inp-qty" type="text" value="-1" autocomplete="off" />
+              </label>
+              <label class="field">
+                <span>unitPrice</span>
+                <input id="inp-price" type="text" value="500" inputmode="decimal" autocomplete="off" />
+              </label>
+            </div>
+            <div class="preset-chips" aria-label="Quick payload presets">
+              <button type="button" class="chip-btn" data-preset="valid">Valid</button>
+              <button type="button" class="chip-btn is-active" data-preset="negative">Negative qty</button>
+              <button type="button" class="chip-btn" data-preset="string">String type</button>
+              <button type="button" class="chip-btn" data-preset="zero">Zero qty</button>
+            </div>
+          </form>
 
           <div class="workbench-rows" id="sim-rows" role="listbox" aria-label="Simulated verification cases"></div>
 
           <div class="workbench-inspector" id="sim-inspector" aria-live="polite">
-            <div class="inspector-tabs" role="tablist" aria-label="Inspect case output">
-              <button type="button" class="insp-tab is-active" role="tab" aria-selected="true" data-tab="diff">Assertion diff</button>
-              <button type="button" class="insp-tab" role="tab" aria-selected="false" data-tab="curl">cURL</button>
-              <button type="button" class="insp-tab" role="tab" aria-selected="false" data-tab="jest">Jest</button>
-              <button type="button" class="insp-tab" role="tab" aria-selected="false" data-tab="pytest">Pytest</button>
+            <div class="inspector-head">
+              <div class="inspector-tabs sliding-group" data-sliding role="tablist" aria-label="Inspect case output">
+                <span class="sliding-indicator tab-underline" aria-hidden="true"></span>
+                <button type="button" class="insp-tab is-active" role="tab" aria-selected="true" data-tab="diff">Assertion diff</button>
+                <button type="button" class="insp-tab" role="tab" aria-selected="false" data-tab="curl">cURL</button>
+                <button type="button" class="insp-tab" role="tab" aria-selected="false" data-tab="jest">Jest</button>
+                <button type="button" class="insp-tab" role="tab" aria-selected="false" data-tab="pytest">Pytest</button>
+              </div>
+              <button type="button" id="insp-copy" class="copy-btn copy-btn-sm">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                </svg>
+                <span>Copy</span>
+              </button>
             </div>
             <div class="inspector-body" id="sim-inspector-body"></div>
           </div>
 
           <div class="workbench-footer">
             <span id="sim-summary" class="sim-summary"></span>
-            <span class="sim-note">Interactive preview of the built-in sandbox</span>
+            <span class="sim-note">Client-side simulation &middot; Open live demo for real HTTP</span>
           </div>
         </div>
       </div>
@@ -152,50 +180,76 @@
       </div>
     </section>
 
-    <section id="workflow" class="section">
+    <section id="stream" class="section" data-reveal>
       <div class="container">
         <div class="section-header">
-          <h2>How the workbench works</h2>
-          <p>One environment resolver, SSRF guard, and assertion engine shared across the web app and CLI.</p>
+          <h2>Watch depth chunking &amp; live NDJSON streaming</h2>
+          <p>AI generation reports real stage, chunk, and elapsed time (no fake ETA). The deterministic runner reports live progress and ETA after the first test finishes.</p>
         </div>
 
-        <div class="feature-grid">
-          <article class="feature-item">
-            <h3>Configurable depth &amp; live streaming</h3>
-            <p class="feature-meta">auto &middot; quick &middot; standard &middot; deep</p>
-            <p>Target up to 45 cases without padding simple endpoints. Bounded concurrency (1&ndash;5), pacing delay, cancellation, and live NDJSON progress with honest ETA during execution.</p>
-          </article>
+        <div class="stream-panel">
+          <div class="stream-bar">
+            <div class="depth-tabs sliding-group" data-sliding role="radiogroup" aria-label="Simulated test depth">
+              <span class="sliding-indicator" aria-hidden="true"></span>
+              <button type="button" class="depth-btn" role="radio" aria-checked="false" data-depth="quick">Quick</button>
+              <button type="button" class="depth-btn is-active" role="radio" aria-checked="true" data-depth="standard">Standard</button>
+              <button type="button" class="depth-btn" role="radio" aria-checked="false" data-depth="deep">Deep</button>
+            </div>
+            <div class="stream-actions">
+              <button type="button" id="stream-start" class="btn-run btn-run-accent">Simulate run</button>
+              <button type="button" id="stream-cancel" class="btn-run" disabled>Cancel</button>
+            </div>
+          </div>
 
-          <article class="feature-item">
-            <h3>Human-in-the-loop review queue</h3>
-            <p class="feature-meta">confirm &middot; filter &middot; rerun failed</p>
-            <p>Ambiguous cases pause behind <code>requiresReview</code> until confirmed. Group by category, filter by severity or status, bulk-confirm, and rerun only broken tests.</p>
-          </article>
+          <div class="stream-grid">
+            <div class="stream-status">
+              <div class="stream-phase-row">
+                <span id="stream-phase" class="stream-phase">Ready &mdash; Standard targets 18&ndash;22 cases across 2 chunks</span>
+                <span id="stream-clock" class="stream-clock">0.0s</span>
+              </div>
+              <div class="stream-progress-track" role="progressbar" aria-label="Simulated run progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="stream-progressbar">
+                <div class="stream-progress-fill" id="stream-progress-fill"></div>
+              </div>
+              <div class="stream-metrics">
+                <span id="stream-eta">ETA: &mdash; (generation phase)</span>
+                <span id="stream-counts">0 passed &middot; 0 failed &middot; 0 deduped</span>
+              </div>
+              <p class="module-note">Simulated browser playback of the NDJSON event contract from <code>POST /api/analyze?stream=1</code> and <code>POST /api/run-tests?stream=1</code>.</p>
+            </div>
 
-          <article class="feature-item">
-            <h3>Contracts &amp; multi-endpoint batches</h3>
-            <p class="feature-meta">OpenAPI 3.0/3.1 &middot; Swagger 2.0 &middot; Postman v2.1</p>
-            <p>Import specs or collections strictly as data &mdash; scripts never run and external refs are never fetched. Batch up to 5 operations sequentially with isolated results.</p>
-          </article>
-
-          <article class="feature-item">
-            <h3>Environments &amp; auth helpers</h3>
-            <p class="feature-meta">dev &middot; staging &middot; production</p>
-            <p>Use <code>{{baseUrl}}</code> placeholders and per-environment Bearer, API key, or Basic auth. Secrets stay in memory and are redacted across logs, streams, and exports.</p>
-          </article>
+            <pre id="stream-log" class="stream-log" aria-label="Simulated NDJSON event log" aria-live="polite"></pre>
+          </div>
         </div>
       </div>
     </section>
 
-    <section id="security" class="section section-tinted">
+    <section id="security" class="section section-tinted" data-reveal>
       <div class="container">
         <div class="section-header section-header-row">
           <div>
             <h2>Defense-in-depth by default</h2>
-            <p>Hardened server-side checks protect every outbound request, stream event, and exported test file.</p>
+            <p>Test how the SSRF guard treats literal URLs and IPs before diving into the server guarantees.</p>
           </div>
           <a href="https://github.com/INSVikrant54/APIForge/blob/main/server/middleware/ssrfGuard.js" class="inline-link" target="_blank" rel="noopener noreferrer">Inspect ssrfGuard.js &rarr;</a>
         </div>
+
+        <form class="ssrf-tester" id="ssrf-form" aria-label="Interactive SSRF Guard URL tester">
+          <div class="ssrf-input-row">
+            <label for="ssrf-input" class="visually-hidden">Target URL to test</label>
+            <input id="ssrf-input" type="text" value="http://169.254.169.254/latest/meta-data" placeholder="https://api.example.com/orders" autocomplete="off" spellcheck="false" />
+            <button type="submit" class="btn-run btn-run-accent">Check URL</button>
+          </div>
+          <div class="ssrf-chips" aria-label="Sample SSRF test targets">
+            <button type="button" class="chip-btn" data-url="http://127.0.0.1:8080/admin">127.0.0.1:8080</button>
+            <button type="button" class="chip-btn is-active" data-url="http://169.254.169.254/latest/meta-data">169.254.169.254</button>
+            <button type="button" class="chip-btn" data-url="http://[::ffff:127.0.0.1]/health">[::ffff:127.0.0.1]</button>
+            <button type="button" class="chip-btn" data-url="http://[64:ff9b::7f00:1]/">[64:ff9b::7f00:1]</button>
+            <button type="button" class="chip-btn" data-url="/api/demo/orders">/api/demo/orders</button>
+            <button type="button" class="chip-btn" data-url="https://api.example.com/v1/orders">https://api.example.com</button>
+          </div>
+          <div id="ssrf-verdict" class="ssrf-verdict" role="status" aria-live="polite"></div>
+          <p class="module-note">Browser checks literal URLs, IPs, and protocols only. DNS resolution &amp; IP pinning run server-side in <code>server/middleware/ssrfGuard.js</code>.</p>
+        </form>
 
         <dl class="spec-grid">
           <div class="spec-item">
@@ -231,7 +285,42 @@
       </div>
     </section>
 
-    <section id="cli" class="section">
+    <section id="workflow" class="section" data-reveal>
+      <div class="container">
+        <div class="section-header">
+          <h2>How the workbench works</h2>
+          <p>One environment resolver, SSRF guard, and assertion engine shared across the web app and CLI.</p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="feature-item">
+            <h3>Configurable depth &amp; live streaming</h3>
+            <p class="feature-meta">auto &middot; quick &middot; standard &middot; deep</p>
+            <p>Target up to 45 cases without padding simple endpoints. Bounded concurrency (1&ndash;5), pacing delay, cancellation, and live NDJSON progress.</p>
+          </article>
+
+          <article class="feature-item">
+            <h3>Human-in-the-loop review queue</h3>
+            <p class="feature-meta">confirm &middot; filter &middot; rerun failed</p>
+            <p>Ambiguous cases pause behind <code>requiresReview</code> until confirmed. Group by category, bulk-confirm, and rerun only broken tests.</p>
+          </article>
+
+          <article class="feature-item">
+            <h3>Contracts &amp; multi-endpoint batches</h3>
+            <p class="feature-meta">OpenAPI 3.0/3.1 &middot; Swagger 2.0 &middot; Postman v2.1</p>
+            <p>Import specs or collections strictly as data &mdash; scripts never run and external refs are never fetched. Batch up to 5 operations sequentially.</p>
+          </article>
+
+          <article class="feature-item">
+            <h3>Environments &amp; auth helpers</h3>
+            <p class="feature-meta">dev &middot; staging &middot; production</p>
+            <p>Use <code>{{baseUrl}}</code> placeholders and per-environment Bearer, API key, or Basic auth. Secrets stay in memory and are redacted everywhere.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="cli" class="section" data-reveal>
       <div class="container">
         <div class="section-header">
           <h2>Run the same engine in your terminal &amp; CI</h2>
@@ -240,7 +329,8 @@
 
         <div class="terminal-panel">
           <div class="terminal-bar">
-            <div class="cli-tabs" role="tablist" aria-label="CLI command examples">
+            <div class="cli-tabs sliding-group" data-sliding role="tablist" aria-label="CLI command examples">
+              <span class="sliding-indicator" aria-hidden="true"></span>
               <button type="button" class="cli-tab is-active" role="tab" aria-selected="true" data-cli="init">init</button>
               <button type="button" class="cli-tab" role="tab" aria-selected="false" data-cli="import">import</button>
               <button type="button" class="cli-tab" role="tab" aria-selected="false" data-cli="run">run</button>
@@ -261,25 +351,32 @@
       </div>
     </section>
 
-    <section id="categories" class="section">
+    <section id="categories" class="section" data-reveal>
       <div class="container">
         <div class="section-header">
           <h2>7 edge-case categories</h2>
-          <p>Every plan balances normal contracts against adversarial inputs and business rules.</p>
+          <p>Select a category to inspect an example adversarial payload generated for an order API.</p>
         </div>
-        <div class="category-grid">
-          <div class="cat-item"><code class="cat-tag">happy_path</code><span>Declared 2xx responses and valid payload shapes.</span></div>
-          <div class="cat-item"><code class="cat-tag">missing_field</code><span>Omits required fields one by one to catch 500s.</span></div>
-          <div class="cat-item"><code class="cat-tag">type_validation</code><span>Strings for numbers, booleans for objects, unexpected nulls.</span></div>
-          <div class="cat-item"><code class="cat-tag">boundary</code><span>Zero, negative-one, min/max, and length thresholds.</span></div>
-          <div class="cat-item"><code class="cat-tag">business_rule</code><span>Violates plain-English rules like positive quantity.</span></div>
-          <div class="cat-item"><code class="cat-tag">malformed_input</code><span>Empty bodies and invalid request structures.</span></div>
-          <div class="cat-item"><code class="cat-tag">inconsistent_data</code><span>Conflicting values flagged for human review.</span></div>
+        <div class="category-grid" id="category-grid" role="tablist" aria-label="Edge-case categories">
+          <button type="button" class="cat-item is-active" role="tab" aria-selected="true" data-cat="happy_path"><code class="cat-tag">happy_path</code><span>Declared 2xx responses and valid payload shapes.</span></button>
+          <button type="button" class="cat-item" role="tab" aria-selected="false" data-cat="missing_field"><code class="cat-tag">missing_field</code><span>Omits required fields one by one to catch 500s.</span></button>
+          <button type="button" class="cat-item" role="tab" aria-selected="false" data-cat="type_validation"><code class="cat-tag">type_validation</code><span>Strings for numbers, booleans for objects, unexpected nulls.</span></button>
+          <button type="button" class="cat-item" role="tab" aria-selected="false" data-cat="boundary"><code class="cat-tag">boundary</code><span>Zero, negative-one, min/max, and length thresholds.</span></button>
+          <button type="button" class="cat-item" role="tab" aria-selected="false" data-cat="business_rule"><code class="cat-tag">business_rule</code><span>Violates plain-English rules like positive quantity.</span></button>
+          <button type="button" class="cat-item" role="tab" aria-selected="false" data-cat="malformed_input"><code class="cat-tag">malformed_input</code><span>Empty bodies and invalid request structures.</span></button>
+          <button type="button" class="cat-item" role="tab" aria-selected="false" data-cat="inconsistent_data"><code class="cat-tag">inconsistent_data</code><span>Conflicting values flagged for human review.</span></button>
+        </div>
+        <div class="cat-preview" id="cat-preview" aria-live="polite">
+          <div class="cat-preview-head">
+            <code id="cat-preview-title">happy_path</code>
+            <span id="cat-preview-expect" class="badge badge-pass">Expected: 201</span>
+          </div>
+          <pre id="cat-preview-body" class="cat-preview-code"></pre>
         </div>
       </div>
     </section>
 
-    <section id="compare" class="section">
+    <section id="compare" class="section" data-reveal>
       <div class="container">
         <div class="section-header">
           <h2>Where APIForge fits</h2>
@@ -338,7 +435,7 @@
       </div>
     </section>
 
-    <section id="quickstart" class="section section-closing">
+    <section id="quickstart" class="section section-closing" data-reveal>
       <div class="container closing-layout">
         <div class="closing-copy">
           <h2>Try it in under a minute</h2>
