@@ -24,6 +24,30 @@ const PORT = process.env.PORT || 5000;
 // Render terminates TLS at a proxy; this lets express-rate-limit see the real client IP.
 app.set('trust proxy', 1);
 
+app.disable('x-powered-by');
+
+// Hash matches the inline theme-bootstrap script in client/index.html (HTML-normalized LF).
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'sha256-CBx8zA4MhaOOTJCf8epf16wERlI1g3SzaQlu0v+WW5I='",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' data:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'none'"
+].join('; ');
+
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Content-Security-Policy', CONTENT_SECURITY_POLICY);
+  next();
+});
+
 const DEFAULT_DEV_ORIGINS = [
   'http://localhost:5173',
   'http://127.0.0.1:5173',

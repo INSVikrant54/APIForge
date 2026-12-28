@@ -4,6 +4,9 @@
   "description": "APIForge — AI-Powered API Behavior Verification & Debugging Platform",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "bin": {
     "apiforge": "./cli/index.js"
   },
