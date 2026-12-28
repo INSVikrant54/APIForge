@@ -8,6 +8,7 @@ import {
   parseAndExtract,
   parseOpenApiSpec
 } from '../services/openApiParser.js';
+import { extractSchemaConstraints } from '../utils/schemaConstraints.js';
 
 // -------------------------------------------------------
 // Fixtures
@@ -847,7 +848,8 @@ describe('OpenApiParser - parameters, refs, and review', () => {
 
 describe('OpenApiParser - fail closed', () => {
   it('rejects unsupported and malformed versions', () => {
-    assert.throws(() => parseOpenApiSpec({ openapi: '3.1.0', paths: {} }), /Unsupported OpenAPI version/);
+    assert.throws(() => parseOpenApiSpec({ openapi: '3.2.0', paths: {} }), /Unsupported OpenAPI version/);
+    assert.throws(() => parseOpenApiSpec({ openapi: '4.0.0', paths: {} }), /Unsupported OpenAPI version/);
     assert.throws(() => parseOpenApiSpec({ swagger: '1.2', paths: {} }), /Unsupported Swagger version/);
     assert.throws(() => parseOpenApiSpec({ paths: {} }), /Malformed specification/);
     assert.throws(() => parseOpenApiSpec(null), /must be a JSON\/YAML string or an object/);
@@ -935,5 +937,143 @@ describe('OpenApiParser - fail closed', () => {
       paths[`/op${i}`] = { get: { responses: { 200: { description: 'OK' } } } };
     }
     assert.throws(() => parseOpenApiSpec({ openapi: '3.0.0', paths }), /too many operations/);
+  });
+});
+
+describe('OpenAPI 3.1 parity', () => {
+  const oas31Spec = {
+    openapi: '3.1.0',
+    info: { title: 'OAS 3.1 API', version: '1.0.0' },
+    servers: [{ url: 'https://v31.example.test' }],
+    paths: {
+      '/records': {
+        post: {
+          summary: 'Create record',
+          parameters: [
+            {
+              name: 'x-mode',
+              in: 'header',
+              schema: { type: 'string', const: 'strict' }
+            },
+            {
+              name: 'filter',
+              in: 'query',
+              schema: { type: ['string', 'null'], examples: ['active', 'archived'] }
+            }
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['kind', 'nickname', 'score', 'rating'],
+                  properties: {
+                    kind: { const: 'order' },
+                    nickname: { type: ['string', 'null'], examples: ['primary', 'backup'] },
+                    score: { type: 'number', exclusiveMinimum: 0, exclusiveMaximum: 10 },
+                    rating: { type: 'integer', exclusiveMinimum: 1, exclusiveMaximum: 5 },
+                    note: { type: ['string', 'null'], example: 'leave at desk' },
+                    apiKey: { const: 'do-not-leak', examples: ['secret-example'] }
+                  }
+                }
+              }
+            }
+          },
+          responses: {
+            201: { description: 'Created' }
+          }
+        }
+      }
+    }
+  };
+
+  it('accepts OpenAPI 3.1.x specs in parseOpenApiSpec and preserves JSON Schema 2020-12 keywords', () => {
+    const endpoints = parseOpenApiSpec(oas31Spec);
+    assert.equal(endpoints.length, 1);
+    const [endpoint] = endpoints;
+    assert.equal(endpoint.apiVersion, '3.1.0');
+    assert.deepEqual(endpoint.expected.statusCodes, [201]);
+    assert.equal(endpoint.parameters[0].example, 'strict');
+    assert.equal(endpoint.parameters[1].example, 'active');
+    assert.deepEqual(endpoint.requestBody.schema.properties.nickname.type, ['string', 'null']);
+    assert.deepEqual(endpoint.requestBody.schema.properties.nickname.examples, ['primary', 'backup']);
+    assert.equal(endpoint.requestBody.schema.properties.kind.const, 'order');
+    assert.equal(endpoint.requestBody.schema.properties.score.exclusiveMinimum, 0);
+    assert.equal(endpoint.requestBody.schema.properties.score.exclusiveMaximum, 10);
+  });
+
+  it('uses schema.const and schema.examples[0] when media/schema example is absent in parseOpenApiSpec', () => {
+    const [constEndpoint] = parseOpenApiSpec({
+      openapi: '3.1.0',
+      paths: {
+        '/const': {
+          post: {
+            requestBody: {
+              content: {
+                'application/json': {
+                  schema: { const: false }
+                }
+              }
+            },
+            responses: { 200: { description: 'OK' } }
+          }
+        }
+      }
+    });
+    assert.equal(constEndpoint.request.body, false);
+
+    const [examplesEndpoint] = parseOpenApiSpec({
+      openapi: '3.1.0',
+      paths: {
+        '/examples': {
+          post: {
+            requestBody: {
+              content: {
+                'application/json': {
+                  schema: { type: 'object', examples: [{ id: 42 }, { id: 99 }] }
+                }
+              }
+            },
+            responses: { 200: { description: 'OK' } }
+          }
+        }
+      }
+    });
+    assert.deepEqual(examplesEndpoint.request.body, { id: 42 });
+  });
+
+  it('handles type arrays, examples, const, and numeric exclusive bounds in generateSampleBody', () => {
+    const schema = oas31Spec.paths['/records'].post.requestBody.content['application/json'].schema;
+    const sample = generateSampleBody(schema, oas31Spec);
+    assert.equal(sample.kind, 'order');
+    assert.equal(sample.nickname, 'primary');
+    assert.equal(sample.score, 5);
+    assert.equal(sample.rating, 2);
+    assert.equal(sample.note, 'leave at desk');
+
+    assert.equal(generateSampleBody({ type: ['string', 'null'] }, oas31Spec), 'string');
+    assert.equal(generateSampleBody({ type: ['null'] }, oas31Spec), null);
+    assert.equal(generateSampleBody({ const: 0 }, oas31Spec), 0);
+    assert.equal(generateSampleBody({ examples: ['first', 'second'] }, oas31Spec), 'first');
+    assert.equal(generateSampleBody({ type: 'integer', exclusiveMinimum: 4 }, oas31Spec), 5);
+    assert.equal(generateSampleBody({ type: 'number', exclusiveMinimum: 1, exclusiveMaximum: 2 }, oas31Spec), 1.5);
+  });
+
+  it('extracts OpenAPI 3.1 constraints without leaking sensitive const/examples', () => {
+    const schema = oas31Spec.paths['/records'].post.requestBody.content['application/json'].schema;
+    const lines = extractSchemaConstraints(schema);
+    assert.ok(lines.some((line) => /body\.kind: const order/.test(line)));
+    assert.ok(lines.some((line) => /body\.nickname: string\|null, example primary/.test(line)));
+    assert.ok(lines.some((line) => /body\.score: number, > 0, < 10/.test(line)));
+    assert.ok(lines.some((line) => /body\.rating: integer, > 1, < 5/.test(line)));
+    assert.equal(lines.some((line) => line.includes('do-not-leak') || line.includes('secret-example')), false);
+
+    // Boolean Swagger 2.0 / OAS 3.0 exclusiveMinimum must not render as "> true"
+    const legacyLines = extractSchemaConstraints({
+      type: 'object',
+      properties: { count: { type: 'integer', minimum: 0, exclusiveMinimum: true } }
+    });
+    assert.equal(legacyLines.some((line) => line.includes('> true')), false);
   });
 });
