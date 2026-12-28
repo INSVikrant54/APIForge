@@ -6,6 +6,7 @@ import {
   formatJson,
   formatJUnit,
   formatSarif,
+  formatSummary,
   formatText
 } from '../lib/output.js';
 
@@ -89,5 +90,36 @@ describe('output formatters', () => {
     assert.match(text, /Passed: 1/);
     assert.match(text, /\[FAIL\] fail-1 - Fail < & ": Expected 200 < 500/);
     assert.match(text, /\[ERROR\] err-1 - Error: Boom & crash/);
+  });
+
+  it('emits a Markdown summary table with counts and escaped failure rows', () => {
+    const md = formatSummary({
+      ...sample,
+      results: [
+        ...sample.results,
+        { id: 'rev-1', name: 'Pipe | Name', status: 'NEEDS REVIEW', message: 'Check a | b\nnext' }
+      ],
+      summary: { ...sample.summary, total: 4, needsReview: 1 }
+    }, { suiteName: 'PR | Suite', environment: 'staging' });
+    assert.match(md, /### APIForge Run Summary/);
+    assert.match(md, /\*\*Suite:\*\* PR \\\| Suite/);
+    assert.match(md, /\*\*Environment:\*\* staging/);
+    assert.match(md, /\| Total \| 4 \|/);
+    assert.match(md, /\| Passed \| 1 \|/);
+    assert.match(md, /\| Failed \| 1 \|/);
+    assert.match(md, /\| Errors \| 1 \|/);
+    assert.match(md, /\| Needs review \| 1 \|/);
+    assert.match(md, /\| Skipped \| 0 \|/);
+    assert.match(md, /\| Duration \| 12ms \|/);
+    assert.match(md, /#### Failures & Issues/);
+    assert.match(md, /\| FAIL \| `fail-1` — Fail < & " \| Expected 200 < 500 \|/);
+    assert.match(md, /\| ERROR \| `err-1` — Error \| Boom & crash \|/);
+    assert.match(md, /\| NEEDS REVIEW \| `rev-1` — Pipe \\\| Name \| Check a \\\| b next \|/);
+
+    const clean = formatSummary({
+      summary: { total: 2, passed: 2, failed: 0, errors: 0, skipped: 0, needsReview: 0, durationMs: 7 },
+      results: [{ id: 'p1', name: 'OK', status: 'PASS' }]
+    }, { suiteName: 'Clean', environment: 'default' });
+    assert.equal(clean.includes('Failures & Issues'), false);
   });
 });

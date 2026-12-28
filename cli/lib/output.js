@@ -3,8 +3,15 @@
  * documents; human text stays concise with a summary and issue rows.
  */
 
-export const FORMATS = ['text', 'json', 'junit', 'sarif'];
+export const FORMATS = ['text', 'json', 'junit', 'sarif', 'summary'];
 export const DEFAULT_FORMAT = 'text';
+
+function escapeMarkdownCell(value) {
+  return String(value === null || value === undefined ? '' : value)
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\|/g, '\\|')
+    .trim();
+}
 
 export function escapeXml(value) {
   return String(value === null || value === undefined ? '' : value)
@@ -161,12 +168,56 @@ export function formatSarif(result, meta = {}) {
   }, null, 2)}\n`;
 }
 
+export function formatSummary(result, meta = {}) {
+  const s = summaryOf(result);
+  const suiteName = escapeMarkdownCell(meta.suiteName || '(unnamed)');
+  const environment = escapeMarkdownCell(meta.environment || 'default');
+  const lines = [
+    '### APIForge Run Summary',
+    '',
+    `**Suite:** ${suiteName} · **Environment:** ${environment}`,
+    '',
+    '| Metric | Count |',
+    '| --- | ---: |',
+    `| Total | ${s.total} |`,
+    `| Passed | ${s.passed} |`,
+    `| Failed | ${s.failed} |`,
+    `| Errors | ${s.errors} |`,
+    `| Needs review | ${s.needsReview} |`,
+    `| Skipped | ${s.skipped} |`,
+    `| Duration | ${s.durationMs}ms |`
+  ];
+  const issues = (Array.isArray(result.results) ? result.results : [])
+    .filter((r) => r.status === 'FAIL' || r.status === 'ERROR' || r.status === 'NEEDS REVIEW');
+  if (issues.length > 0) {
+    lines.push(
+      '',
+      '#### Failures & Issues',
+      '',
+      '| Status | Test | Detail |',
+      '| --- | --- | --- |'
+    );
+    for (const r of issues) {
+      const status = escapeMarkdownCell(r.status);
+      const id = escapeMarkdownCell(r.id || '(no id)');
+      const name = escapeMarkdownCell(r.name || '(unnamed)');
+      const rawDetail = r.status === 'ERROR'
+        ? (r.error || '')
+        : (r.failureReason || r.message || '');
+      const detail = escapeMarkdownCell(rawDetail) || '-';
+      lines.push(`| ${status} | \`${id}\` — ${name} | ${detail} |`);
+    }
+  }
+  return `${lines.join('\n')}\n`;
+}
+
 export function formatOutput(format, result, meta = {}) {
   switch (format) {
     case 'text': return formatText(result, meta);
     case 'json': return formatJson(result, meta);
     case 'junit': return formatJUnit(result, meta);
     case 'sarif': return formatSarif(result, meta);
+    case 'summary': return formatSummary(result, meta);
     default: throw new Error(`Unknown output format: ${format}`);
   }
 }

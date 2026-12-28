@@ -134,6 +134,44 @@ describe('run command with injected execute', () => {
     assert.equal(sarif.runs[0].results[0].ruleId, 'FAIL');
   });
 
+  it('emits Markdown summary through executeRun and preserves exit codes', async () => {
+    const failOptions = parseRunOptions(['--format', 'summary']);
+    assert.equal(failOptions.format, 'summary');
+
+    const failOut = await executeRun({
+      suite: makeSuite([baseTest()]),
+      options: { format: 'summary' },
+      execute: async () => ({
+        success: true,
+        status: 500,
+        statusText: 'Server Error',
+        headers: {},
+        body: null,
+        durationMs: 5
+      })
+    });
+    assert.equal(failOut.exitCode, 1);
+    assert.match(failOut.output, /### APIForge Run Summary/);
+    assert.match(failOut.output, /\| Failed \| 1 \|/);
+    assert.match(failOut.output, /\| FAIL \| `t-1` — Sample \|/);
+
+    const passOut = await executeRun({
+      suite: makeSuite([baseTest()]),
+      options: { format: 'summary' },
+      execute: async () => ({
+        success: true,
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        body: { ok: true },
+        durationMs: 5
+      })
+    });
+    assert.equal(passOut.exitCode, 0);
+    assert.match(passOut.output, /\| Passed \| 1 \|/);
+    assert.equal(passOut.output.includes('Failures & Issues'), false);
+  });
+
   it('parses run flags and defaults --ci to junit', () => {
     const ci = parseRunOptions(['suite.json', '--ci']);
     assert.equal(ci.format, 'junit');
