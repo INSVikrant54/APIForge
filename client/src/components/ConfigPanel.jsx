@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Sparkles, Code, AlertCircle, Wand2, Check } from 'lucide-react';
 import { currentEnvironment, createDefaultEnvironments } from '../utils/environments.js';
 import {
@@ -25,6 +25,39 @@ const DEPTH_HINTS = {
   deep: '~35–42'
 };
 
+/**
+ * Arrow-key / Home / End navigation for roving-tabindex radiogroups.
+ * Moves both selection and keyboard focus so each group is a single Tab stop.
+ */
+function handleRadioGroupKeyDown(event, values, currentValue, onSelect, groupRef) {
+  let nextIndex = -1;
+  const currentIndex = Math.max(0, values.indexOf(currentValue));
+
+  switch (event.key) {
+    case 'ArrowRight':
+    case 'ArrowDown':
+      nextIndex = (currentIndex + 1) % values.length;
+      break;
+    case 'ArrowLeft':
+    case 'ArrowUp':
+      nextIndex = (currentIndex - 1 + values.length) % values.length;
+      break;
+    case 'Home':
+      nextIndex = 0;
+      break;
+    case 'End':
+      nextIndex = values.length - 1;
+      break;
+    default:
+      return;
+  }
+
+  event.preventDefault();
+  onSelect(values[nextIndex]);
+  const buttons = groupRef.current?.querySelectorAll('[role="radio"]');
+  buttons?.[nextIndex]?.focus();
+}
+
 export default function ConfigPanel({
   config,
   onChangeConfig,
@@ -46,6 +79,8 @@ export default function ConfigPanel({
     response: null
   });
   const [beautified, setBeautified] = useState(false);
+  const methodGroupRef = useRef(null);
+  const depthGroupRef = useRef(null);
   const isMac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform || navigator.userAgent || '');
 
   const environments = config.environments || createDefaultEnvironments();
@@ -230,29 +265,26 @@ export default function ConfigPanel({
     ? JSON.stringify(config.sampleResponse, null, 2)
     : (config.sampleResponse || '');
 
+  const methodTabIndex = (m, index) => (
+    config.method === m ? 0 : (!METHODS.includes(config.method) && index === 0 ? 0 : -1)
+  );
+  const depthValues = DEPTH_OPTIONS.map(([value]) => value);
+  const depthTabIndex = (value, index) => (
+    depth === value ? 0 : (!depthValues.includes(depth) && index === 0 ? 0 : -1)
+  );
+
   return (
     <div className="card request-panel">
       <div className="card-header">
         <div className="card-title">
-          <Code size={18} />
+          <Code size={18} aria-hidden="true" />
           <span>Describe the request</span>
         </div>
       </div>
 
       {error && (
-        <div style={{
-          background: 'var(--bg-fail)',
-          border: '1px solid var(--border-fail)',
-          color: 'var(--color-fail)',
-          padding: '0.6rem 0.8rem',
-          borderRadius: 'var(--radius-sm)',
-          fontSize: '0.8rem',
-          marginBottom: '1rem',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.5rem'
-        }}>
-          <AlertCircle size={15} />
+        <div className="inline-alert" role="alert">
+          <AlertCircle size={15} aria-hidden="true" />
           <span>{error}</span>
         </div>
       )}
@@ -262,17 +294,13 @@ export default function ConfigPanel({
         <label className="form-label">Endpoint</label>
         <div className="endpoint-row">
           <div
+            ref={methodGroupRef}
             role="radiogroup"
             aria-label="HTTP Method"
-            style={{
-              display: 'flex',
-              background: 'var(--bg-input)',
-              padding: '2px',
-              borderRadius: 'var(--radius-sm)',
-              border: '1px solid var(--border-subtle)'
-            }}
+            className="method-radiogroup"
+            onKeyDown={(e) => handleRadioGroupKeyDown(e, METHODS, config.method, handleMethodChange, methodGroupRef)}
           >
-            {METHODS.map(m => {
+            {METHODS.map((m, index) => {
               const isSelected = config.method === m;
               return (
                 <button
@@ -280,15 +308,9 @@ export default function ConfigPanel({
                   type="button"
                   role="radio"
                   aria-checked={isSelected}
+                  tabIndex={methodTabIndex(m, index)}
                   onClick={() => handleMethodChange(m)}
-                  className={`method-pill method-${m.toLowerCase()}`}
-                  style={{
-                    background: isSelected ? undefined : 'transparent',
-                    border: isSelected ? undefined : '1px solid transparent',
-                    color: isSelected ? undefined : 'var(--text-muted)',
-                    opacity: 1,
-                    cursor: 'pointer'
-                  }}
+                  className={`method-pill method-radio-option method-${m.toLowerCase()}`}
                 >
                   {m}
                 </button>
@@ -356,43 +378,41 @@ export default function ConfigPanel({
           ))}
         </select>
         <p id="environment-hint" className="form-hint">
-          Use <code style={{ fontFamily: 'var(--font-mono)' }}>{'{{baseUrl}}'}</code> and{' '}
-          <code style={{ fontFamily: 'var(--font-mono)' }}>{'{{apiKey}}'}</code> in the endpoint, headers, or body.
+          Use <code className="mono-code">{'{{baseUrl}}'}</code> and{' '}
+          <code className="mono-code">{'{{apiKey}}'}</code> in the endpoint, headers, or body.
           Secret values are used at run time and are never saved in the browser.
         </p>
         {resolvedPreview !== (config.path || '') && (
           <p className="form-hint">
-            Resolved endpoint: <code style={{ fontFamily: 'var(--font-mono)' }}>{resolvedPreview}</code>
+            Resolved endpoint: <code className="mono-code">{resolvedPreview}</code>
           </p>
         )}
-        <details style={{ marginTop: '0.5rem' }}>
-          <summary style={{ cursor: 'pointer', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+        <details className="disclosure-section">
+          <summary className="disclosure-summary">
             Environment variables
           </summary>
-          <div style={{ marginTop: '0.5rem' }}>
+          <div className="env-vars-body">
             {Object.entries(environment.variables || {}).map(([name, raw], index) => {
               const record = raw && typeof raw === 'object' ? raw : { value: raw, secret: false };
               return (
-                <div key={index} style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center', marginBottom: '0.5rem' }}>
+                <div key={index} className="env-var-row">
                   <input
                     type="text"
-                    className="form-input"
-                    style={{ flex: '1 1 110px', fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}
+                    className="form-input env-var-name"
                     value={name}
                     aria-label={`Variable ${name} name`}
                     onChange={(e) => renameVariable(name, e.target.value)}
                   />
                   <input
                     type={record.secret ? 'password' : 'text'}
-                    className="form-input"
-                    style={{ flex: '1 1 160px', fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}
+                    className="form-input env-var-value"
                     value={record.value ?? ''}
                     placeholder={record.secret ? 'Not saved' : ''}
                     autoComplete="off"
                     aria-label={`Value for ${name}`}
                     onChange={(e) => setVariable(name, { value: e.target.value })}
                   />
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                  <label className="checkbox-label">
                     <input
                       type="checkbox"
                       checked={Boolean(record.secret)}
@@ -403,8 +423,7 @@ export default function ConfigPanel({
                   </label>
                   <button
                     type="button"
-                    className="btn btn-secondary"
-                    style={{ padding: '0.25rem 0.55rem', fontSize: '0.75rem' }}
+                    className="btn btn-secondary env-var-remove"
                     aria-label={`Remove variable ${name}`}
                     onClick={() => removeVariable(name)}
                   >
@@ -413,7 +432,7 @@ export default function ConfigPanel({
                 </div>
               );
             })}
-            <button type="button" className="btn btn-secondary" style={{ fontSize: '0.75rem' }} onClick={addVariable}>
+            <button type="button" className="btn btn-secondary env-var-add" onClick={addVariable}>
               Add variable
             </button>
           </div>
@@ -421,17 +440,11 @@ export default function ConfigPanel({
       </div>
 
       {/* Tabs: Request Body | Headers | Sample Response */}
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        borderBottom: '1px solid var(--border-subtle)',
-        marginBottom: '0.75rem'
-      }}>
+      <div className="request-tabs-bar">
         <div
           role="tablist"
           aria-label="Request specification tabs"
-          style={{ display: 'flex', gap: '0.5rem' }}
+          className="request-tablist"
         >
           <button
             type="button"
@@ -440,31 +453,13 @@ export default function ConfigPanel({
             aria-selected={activeTab === 'body'}
             aria-controls="panel-body"
             onClick={() => setActiveTab('body')}
-            style={{
-              padding: '0.45rem 0.8rem',
-              background: 'transparent',
-              border: 'none',
-              borderBottom: activeTab === 'body' ? '2px solid var(--accent-cyan)' : '2px solid transparent',
-              color: activeTab === 'body' ? 'var(--accent-cyan)' : 'var(--text-muted)',
-              fontSize: '0.8rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.4rem'
-            }}
+            className="request-tab"
           >
             <span>Request Body (JSON)</span>
             {formatErrors.body ? (
-              <span
-                style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--color-fail)' }}
-                title="Syntax error in Request Body"
-              />
+              <span className="tab-dot tab-dot-error" title="Syntax error in Request Body" />
             ) : Boolean(bodyString && bodyString.trim()) ? (
-              <span
-                style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--accent-cyan)' }}
-                title="Has content"
-              />
+              <span className="tab-dot tab-dot-filled" title="Has content" />
             ) : null}
           </button>
           <button
@@ -474,31 +469,13 @@ export default function ConfigPanel({
             aria-selected={activeTab === 'headers'}
             aria-controls="panel-headers"
             onClick={() => setActiveTab('headers')}
-            style={{
-              padding: '0.45rem 0.8rem',
-              background: 'transparent',
-              border: 'none',
-              borderBottom: activeTab === 'headers' ? '2px solid var(--accent-cyan)' : '2px solid transparent',
-              color: activeTab === 'headers' ? 'var(--accent-cyan)' : 'var(--text-muted)',
-              fontSize: '0.8rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.4rem'
-            }}
+            className="request-tab"
           >
             <span>Headers</span>
             {formatErrors.headers ? (
-              <span
-                style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--color-fail)' }}
-                title="Syntax error in Headers"
-              />
+              <span className="tab-dot tab-dot-error" title="Syntax error in Headers" />
             ) : Boolean(headersString && headersString.trim()) ? (
-              <span
-                style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--accent-cyan)' }}
-                title="Has content"
-              />
+              <span className="tab-dot tab-dot-filled" title="Has content" />
             ) : null}
           </button>
           <button
@@ -508,31 +485,13 @@ export default function ConfigPanel({
             aria-selected={activeTab === 'response'}
             aria-controls="panel-response"
             onClick={() => setActiveTab('response')}
-            style={{
-              padding: '0.45rem 0.8rem',
-              background: 'transparent',
-              border: 'none',
-              borderBottom: activeTab === 'response' ? '2px solid var(--accent-cyan)' : '2px solid transparent',
-              color: activeTab === 'response' ? 'var(--accent-cyan)' : 'var(--text-muted)',
-              fontSize: '0.8rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.4rem'
-            }}
+            className="request-tab"
           >
             <span>Sample Response</span>
             {formatErrors.response ? (
-              <span
-                style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--color-fail)' }}
-                title="Syntax error in Sample Response"
-              />
+              <span className="tab-dot tab-dot-error" title="Syntax error in Sample Response" />
             ) : Boolean(responseString && responseString.trim()) ? (
-              <span
-                style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--accent-cyan)' }}
-                title="Has content"
-              />
+              <span className="tab-dot tab-dot-filled" title="Has content" />
             ) : null}
           </button>
         </div>
@@ -540,24 +499,17 @@ export default function ConfigPanel({
         <button
           type="button"
           onClick={formatJson}
-          className="btn btn-secondary"
-          style={{
-            padding: '0.25rem 0.6rem',
-            fontSize: '0.75rem',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.35rem'
-          }}
+          className="btn btn-secondary beautify-btn"
           title={`Prettify ${activeTab === 'body' ? 'Request Body' : activeTab === 'headers' ? 'Headers' : 'Sample Response'} with 2-space indentation`}
         >
           {beautified ? (
             <>
-              <Check size={13} color="var(--color-pass)" />
-              <span style={{ color: 'var(--color-pass)' }}>Formatted</span>
+              <Check size={13} className="inline-icon-pass" aria-hidden="true" />
+              <span className="beautify-label-done">Formatted</span>
             </>
           ) : (
             <>
-              <Wand2 size={13} />
+              <Wand2 size={13} aria-hidden="true" />
               <span>Beautify JSON</span>
             </>
           )}
@@ -582,15 +534,8 @@ export default function ConfigPanel({
             aria-label="Request Body JSON payload"
           />
           {formatErrors.body && (
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.4rem',
-              fontSize: '0.75rem',
-              color: 'var(--color-fail)',
-              marginTop: '0.35rem'
-            }}>
-              <AlertCircle size={13} />
+            <div className="field-error" role="alert">
+              <AlertCircle size={13} aria-hidden="true" />
               <span>{formatErrors.body}</span>
             </div>
           )}
@@ -614,15 +559,8 @@ export default function ConfigPanel({
             aria-label="Request Headers JSON"
           />
           {formatErrors.headers && (
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.4rem',
-              fontSize: '0.75rem',
-              color: 'var(--color-fail)',
-              marginTop: '0.35rem'
-            }}>
-              <AlertCircle size={13} />
+            <div className="field-error" role="alert">
+              <AlertCircle size={13} aria-hidden="true" />
               <span>{formatErrors.headers}</span>
             </div>
           )}
@@ -636,9 +574,9 @@ export default function ConfigPanel({
           aria-labelledby="tab-response"
           className="form-group"
         >
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.25rem' }}>
-            <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-              Used by AI to synthesize contract schema assertions & invariants
+          <div className="response-hint-row">
+            <span className="response-hint-text">
+              Used by AI to synthesize contract schema assertions &amp; invariants
             </span>
           </div>
           <textarea
@@ -651,15 +589,8 @@ export default function ConfigPanel({
             aria-label="Sample Response JSON"
           />
           {formatErrors.response && (
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.4rem',
-              fontSize: '0.75rem',
-              color: 'var(--color-fail)',
-              marginTop: '0.35rem'
-            }}>
-              <AlertCircle size={13} />
+            <div className="field-error" role="alert">
+              <AlertCircle size={13} aria-hidden="true" />
               <span>{formatErrors.response}</span>
             </div>
           )}
@@ -667,17 +598,16 @@ export default function ConfigPanel({
       )}
 
       {/* Business Rules Input */}
-      <div className="form-group" style={{ marginTop: '0.5rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <label className="form-label" style={{ fontWeight: 600, color: 'var(--text-main)' }}>
+      <div className="form-group form-group-tight-top">
+        <div className="form-label-row">
+          <label className="form-label form-label-strong">
             What should this API guarantee?
           </label>
-          <span style={{ fontSize: '0.72rem', color: 'var(--text-dim)' }}>Plain English business rules</span>
+          <span className="form-label-meta">Plain English business rules</span>
         </div>
         <textarea
-          className="form-textarea"
+          className="form-textarea form-textarea-prose"
           rows={3}
-          style={{ fontFamily: 'var(--font-sans)', fontSize: '0.85rem' }}
           value={config.businessRules}
           onChange={(e) => onChangeConfig({ ...config, businessRules: e.target.value })}
           onKeyDown={handleFormKeyDown}
@@ -687,14 +617,19 @@ export default function ConfigPanel({
       </div>
 
       {/* Test depth selector */}
-      <div className="form-group" style={{ marginTop: '0.75rem' }}>
+      <div className="form-group form-group-depth">
         <span className="form-label" id="test-depth-label">Test depth</span>
         <div
+          ref={depthGroupRef}
           className="depth-selector"
           role="radiogroup"
           aria-labelledby="test-depth-label"
+          onKeyDown={(e) => {
+            if (!onDepthChange) return;
+            handleRadioGroupKeyDown(e, depthValues, depth, onDepthChange, depthGroupRef);
+          }}
         >
-          {DEPTH_OPTIONS.map(([value, label]) => {
+          {DEPTH_OPTIONS.map(([value, label], index) => {
             const isSelected = depth === value;
             return (
               <button
@@ -702,6 +637,7 @@ export default function ConfigPanel({
                 type="button"
                 role="radio"
                 aria-checked={isSelected}
+                tabIndex={depthTabIndex(value, index)}
                 onClick={() => onDepthChange?.(value)}
                 className={`filter-chip ${isSelected ? 'filter-chip-active' : ''}`}
               >
@@ -710,18 +646,18 @@ export default function ConfigPanel({
             );
           })}
         </div>
-        <p className="form-hint" style={{ marginTop: '0.35rem' }}>
+        <p className="form-hint form-hint-tight">
           Targets are caps — simple APIs won’t be padded.
         </p>
       </div>
 
       {/* Advanced runner controls */}
-      <details style={{ marginTop: '0.25rem' }}>
-        <summary style={{ cursor: 'pointer', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+      <details className="disclosure-section">
+        <summary className="disclosure-summary">
           Advanced runner controls
         </summary>
         <div className="advanced-runner-grid">
-          <div className="form-group" style={{ marginBottom: 0 }}>
+          <div className="form-group form-group-flush">
             <label className="form-label" htmlFor="runner-concurrency">Concurrency</label>
             <input
               id="runner-concurrency"
@@ -738,7 +674,7 @@ export default function ConfigPanel({
               Tests in flight at once (1–5, default 1).
             </p>
           </div>
-          <div className="form-group" style={{ marginBottom: 0 }}>
+          <div className="form-group form-group-flush">
             <label className="form-label" htmlFor="runner-delay">Pacing delay ms</label>
             <input
               id="runner-delay"
@@ -759,8 +695,8 @@ export default function ConfigPanel({
       </details>
 
       {/* CTA Button */}
-      <div style={{ marginTop: '1rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>
+      <div className="config-cta-row">
+        <div className="config-cta-meta">
           {activeModel} will generate {DEPTH_HINTS[depth] || DEPTH_HINTS.auto} structured edge cases
         </div>
 
@@ -768,29 +704,18 @@ export default function ConfigPanel({
           type="button"
           onClick={onGeneratePlan}
           disabled={loading || !config.path || hasAnyFormatError}
-          className="btn btn-primary"
-          style={{ minWidth: '190px' }}
+          className="btn btn-primary config-cta-btn"
           title={hasAnyFormatError
             ? `Fix JSON formatting errors in: ${activeErrorTabs.map(t => t === 'body' ? 'Request Body' : t === 'headers' ? 'Headers' : 'Sample Response').join(', ')}`
             : `Generate Test Plan (${isMac ? '⌘+Enter' : 'Ctrl+Enter'})`}
         >
           {loading ? (
-            <>
-              <span>Analyzing with {activeModel}...</span>
-            </>
+            <span>Analyzing with {activeModel}...</span>
           ) : (
             <>
-              <Sparkles size={16} />
+              <Sparkles size={16} aria-hidden="true" />
               <span>Generate Test Plan</span>
-              <kbd style={{
-                fontSize: '0.65rem',
-                fontFamily: 'var(--font-mono)',
-                padding: '1px 5px',
-                background: 'rgba(255, 255, 255, 0.15)',
-                borderRadius: 'var(--radius-sm)',
-                marginLeft: '4px',
-                border: '1px solid rgba(255, 255, 255, 0.2)'
-              }}>{isMac ? 'Cmd+Enter' : 'Ctrl+Enter'}</kbd>
+              <kbd className="kbd-on-primary">{isMac ? 'Cmd+Enter' : 'Ctrl+Enter'}</kbd>
             </>
           )}
         </button>

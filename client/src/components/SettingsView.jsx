@@ -21,7 +21,7 @@ export default function SettingsView({
     <div className="card" style={{ maxWidth: '800px', margin: '0 auto' }}>
       <div className="card-header">
         <div className="card-title">
-          <Settings size={18} color="var(--accent-cyan)" />
+          <Settings size={18} className="inline-icon-ember" aria-hidden="true" />
           <span>Settings</span>
         </div>
       </div>
@@ -30,7 +30,7 @@ export default function SettingsView({
         <div style={{ background: 'var(--bg-surface)', padding: '1rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.65rem', flexWrap: 'wrap', gap: '0.6rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Cpu size={16} color="var(--accent-cyan)" />
+              <Cpu size={16} className="inline-icon-ember" aria-hidden="true" />
               <h3 style={{ fontSize: '0.95rem', color: 'var(--text-main)', fontWeight: 600, margin: 0 }}>AI model</h3>
             </div>
             <button type="button" onClick={onOpenAiSettings} aria-haspopup="dialog" className="btn btn-secondary btn-sm">

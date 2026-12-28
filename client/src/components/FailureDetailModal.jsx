@@ -55,67 +55,26 @@ export default function FailureDetailModal({
   };
 
   return (
-    <div
-      onClick={onClose}
-      style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        width: '100vw',
-        height: '100vh',
-        backgroundColor: 'var(--overlay)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 1000,
-        padding: '1.5rem'
-      }}
-    >
+    <div onClick={onClose} className="modal-backdrop">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="failure-dialog-title"
         aria-describedby="failure-dialog-desc"
         onClick={(e) => e.stopPropagation()}
-        style={{
-          background: 'var(--bg-card)',
-          border: `1px solid ${isError ? 'var(--border-warn)' : 'var(--border-fail)'}`,
-          borderRadius: 'var(--radius-lg)',
-          width: '100%',
-          maxWidth: '840px',
-          maxHeight: '90vh',
-          overflowY: 'auto',
-          boxShadow: '0 12px 32px rgba(0,0,0,0.32)',
-          display: 'flex',
-          flexDirection: 'column'
-        }}
+        className={`modal-dialog modal-dialog-wide ${isError ? 'modal-dialog-error' : 'modal-dialog-fail'}`}
       >
         {/* Modal Header */}
-        <div style={{
-          padding: '1.25rem 1.5rem',
-          borderBottom: '1px solid var(--border-subtle)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          background: isError ? 'var(--bg-warn)' : 'var(--bg-fail)'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-            <div style={{
-              width: '32px',
-              height: '32px',
-              borderRadius: 'var(--radius-sm)',
-              background: isError ? 'var(--bg-warn)' : 'var(--bg-fail)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}>
-              <AlertTriangle size={18} color={isError ? 'var(--color-warn)' : 'var(--color-fail)'} />
+        <div className={`modal-header ${isError ? 'modal-header-error' : 'modal-header-fail'}`}>
+          <div className="modal-header-lead">
+            <div className={`modal-icon-box ${isError ? 'modal-icon-box-error' : 'modal-icon-box-fail'}`}>
+              <AlertTriangle size={18} className={isError ? 'inline-icon-warn' : 'inline-icon-fail'} aria-hidden="true" />
             </div>
             <div>
-              <h3 id="failure-dialog-title" style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-main)' }}>
+              <h3 id="failure-dialog-title" className="modal-title">
                 {isError ? 'Could not run' : 'Test failed'}: {test.name}
               </h3>
-              <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+              <p className="modal-subtitle">
                 {isError
                   ? 'The request never completed, so no assertion was evaluated.'
                   : 'The endpoint did not match the expected result.'}
@@ -123,29 +82,20 @@ export default function FailureDetailModal({
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+          <div className="modal-header-actions">
             {onRunSingle && (
               <button
                 type="button"
                 onClick={() => onRunSingle(test)}
                 disabled={runningTests}
                 className="btn btn-secondary btn-sm"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.35rem',
-                  fontSize: '0.75rem',
-                  padding: '0.3rem 0.65rem'
-                }}
                 title="Re-run this test against the backend to verify your fix"
               >
                 {runningTests ? (
-                  <>
-                    <span>Re-testing…</span>
-                  </>
+                  <span>Re-testing…</span>
                 ) : (
                   <>
-                    <Play size={12} color="var(--accent-cyan)" />
+                    <Play size={12} className="inline-icon-ember" aria-hidden="true" />
                     <span>Re-test Endpoint</span>
                   </>
                 )}
@@ -156,73 +106,41 @@ export default function FailureDetailModal({
               type="button"
               onClick={onClose}
               aria-label="Close failure analysis dialog"
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: 'var(--text-muted)',
-                cursor: 'pointer',
-                padding: '4px',
-                display: 'flex',
-                alignItems: 'center'
-              }}
+              className="modal-close-btn"
             >
-              <X size={20} />
+              <X size={20} aria-hidden="true" />
             </button>
           </div>
         </div>
 
         {/* Modal Body */}
-        <div style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1.2rem' }}>
-          
+        <div className="modal-body">
           {/* Result Summary */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(3, 1fr)',
-            gap: '0.75rem',
-            background: 'var(--bg-surface)',
-            border: '1px solid var(--border-subtle)',
-            borderRadius: 'var(--radius-sm)',
-            padding: '0.75rem 1rem'
-          }}>
+          <div className="failure-summary-grid">
             <div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', fontWeight: 600 }}>EXPECTED</div>
-              <div style={{ fontSize: '1rem', fontWeight: 700, fontFamily: 'var(--font-mono)', color: 'var(--accent-cyan)' }}>
+              <div className="failure-metric-label">EXPECTED</div>
+              <div className="failure-metric-value failure-metric-expected">
                 HTTP {test.expected?.statusCodes?.join(', ') || 400}
               </div>
             </div>
             <div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', fontWeight: 600 }}>ACTUAL</div>
-              <div style={{ fontSize: '1rem', fontWeight: 700, fontFamily: 'var(--font-mono)', color: isError ? 'var(--color-warn)' : 'var(--color-fail)' }}>
+              <div className="failure-metric-label">ACTUAL</div>
+              <div className={`failure-metric-value ${isError ? 'failure-metric-error' : 'failure-metric-fail'}`}>
                 {isError ? 'No response' : `HTTP ${result.actual?.status} ${result.actual?.statusText || ''}`}
               </div>
             </div>
             <div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', fontWeight: 600 }}>RESPONSE TIME</div>
-              <div style={{
-                fontSize: '1rem',
-                fontWeight: 700,
-                fontFamily: 'var(--font-mono)',
-                color: 'var(--text-muted)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.3rem'
-              }}>
-                <Clock size={13} /> {result.durationMs}ms
+              <div className="failure-metric-label">RESPONSE TIME</div>
+              <div className="failure-metric-value failure-metric-time">
+                <Clock size={13} aria-hidden="true" /> {result.durationMs}ms
               </div>
             </div>
           </div>
 
           {/* What happened */}
-          <div style={{
-            background: isError ? 'var(--bg-warn)' : 'var(--bg-fail)',
-            border: `1px solid ${isError ? 'var(--border-warn)' : 'var(--border-fail)'}`,
-            borderRadius: 'var(--radius-sm)',
-            padding: '0.85rem 1rem'
-          }}>
-            <div style={{ fontSize: '0.75rem', fontWeight: 700, color: isError ? 'var(--color-warn)' : 'var(--color-fail)', textTransform: 'uppercase', marginBottom: '0.2rem' }}>
-              What happened
-            </div>
-            <div id="failure-dialog-desc" style={{ fontSize: '0.85rem', color: 'var(--text-main)' }}>
+          <div className={`failure-callout ${isError ? 'failure-callout-error' : ''}`}>
+            <div className="failure-callout-label">What happened</div>
+            <div id="failure-dialog-desc" className="failure-callout-text">
               {result.failureReason
                 || result.error
                 || `Expected HTTP status ${test.expected?.statusCodes?.join('/')}, but the endpoint responded with ${result.actual?.status}.`}
@@ -230,26 +148,24 @@ export default function FailureDetailModal({
           </div>
 
           {/* Side by side: Request Input vs Actual Response */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+          <div className="test-detail-grid">
             <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.35rem' }}>
-                <span className={`method-pill method-${test.request?.method?.toLowerCase() || 'get'}`} style={{ fontSize: '0.72rem', padding: '1px 6px' }}>
+              <div className="failure-request-meta">
+                <span className={`method-pill failure-method-pill method-${test.request?.method?.toLowerCase() || 'get'}`}>
                   {test.request?.method}
                 </span>
-                <span style={{ fontSize: '0.78rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
+                <span className="failure-request-path">
                   {test.request?.path}
                 </span>
               </div>
-              <pre className="code-block" style={{ maxHeight: '240px' }}>
+              <pre className="code-block code-block-tall">
                 {JSON.stringify(test.request?.body, null, 2) || '// Empty Body'}
               </pre>
             </div>
 
             <div>
-              <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '0.35rem' }}>
-                Actual Response Body
-              </div>
-              <pre className="code-block" style={{ maxHeight: '240px', color: isError ? 'var(--color-warn)' : 'var(--color-fail)' }}>
+              <div className="failure-section-label">Actual Response Body</div>
+              <pre className={`code-block code-block-tall ${isError ? 'code-block-warn' : 'code-block-fail'}`}>
                 {result.actual?.body != null ? JSON.stringify(result.actual.body, null, 2) : '// No response body'}
               </pre>
             </div>
@@ -257,39 +173,31 @@ export default function FailureDetailModal({
 
           {/* Reproduction Command */}
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
-              <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                <Terminal size={14} color="var(--accent-cyan)" />
+            <div className="failure-section-head">
+              <div className="failure-section-label">
+                <Terminal size={14} className="inline-icon-ember" aria-hidden="true" />
                 <span>Exact cURL Reproduction Command</span>
               </div>
               <button
                 type="button"
                 onClick={handleCopyCurl}
                 className="btn btn-secondary btn-sm"
-                style={{ padding: '0.25rem 0.55rem', fontSize: '0.75rem' }}
               >
-                {copiedCurl ? <Check size={12} color="var(--color-pass)" /> : <Copy size={12} />}
+                {copiedCurl ? <Check size={12} className="inline-icon-pass" aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
                 <span>{copiedCurl ? 'Copied' : 'Copy cURL'}</span>
               </button>
             </div>
-            <pre className="code-block" style={{ color: 'var(--accent-cyan)', padding: '0.65rem' }}>
+            <pre className="code-block code-block-compact">
               {result.curl}
             </pre>
           </div>
 
           {/* Optional Suggested Fix */}
-          <div style={{
-            background: 'var(--bg-surface)',
-            border: '1px solid var(--border-subtle)',
-            borderRadius: 'var(--radius-sm)',
-            padding: '1.25rem'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <Cpu size={16} color="var(--accent-cyan)" />
-                <h4 style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-main)' }}>
-                  Suggested fix
-                </h4>
+          <div className="failure-fix-card">
+            <div className="failure-fix-head">
+              <div className="failure-fix-title-row">
+                <Cpu size={16} className="inline-icon-ember" aria-hidden="true" />
+                <h4 className="failure-fix-title">Suggested fix</h4>
               </div>
 
               {!explanation && (
@@ -300,12 +208,10 @@ export default function FailureDetailModal({
                   className="btn btn-primary btn-sm"
                 >
                   {explaining ? (
-                    <>
-                      <span>Explaining…</span>
-                    </>
+                    <span>Explaining…</span>
                   ) : (
                     <>
-                      <Cpu size={13} />
+                      <Cpu size={13} aria-hidden="true" />
                       <span>Explain failure</span>
                     </>
                   )}
@@ -314,43 +220,41 @@ export default function FailureDetailModal({
             </div>
 
             {explanation ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', fontSize: '0.82rem' }}>
-                <div style={{ color: 'var(--text-main)' }}>
-                  <strong style={{ color: 'var(--text-main)' }}>Suggested change: </strong>
+              <div className="failure-fix-body">
+                <div>
+                  <strong>Suggested change: </strong>
                   {explanation.recommendedFix}
                 </div>
 
                 {explanation.suggestedCodeSnippet && (
                   <div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.3rem' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Recommended Server Validation Code:</span>
+                    <div className="failure-section-head">
+                      <span className="failure-section-label">Recommended Server Validation Code:</span>
                       <button
                         type="button"
                         onClick={() => handleCopySnippet(explanation.suggestedCodeSnippet)}
                         className="btn btn-secondary btn-sm"
-                        style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem' }}
                       >
-                        {copiedSnippet ? <Check size={12} color="var(--color-pass)" /> : <Copy size={12} />}
+                        {copiedSnippet ? <Check size={12} className="inline-icon-pass" aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
                         <span>{copiedSnippet ? 'Copied' : 'Copy Code'}</span>
                       </button>
                     </div>
-                    <pre className="code-block" style={{ color: 'var(--color-pass)', maxHeight: '220px' }}>
+                    <pre className="code-block code-block-pass code-block-tall">
                       {explanation.suggestedCodeSnippet}
                     </pre>
                   </div>
                 )}
 
-                <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', fontStyle: 'italic', marginTop: '0.3rem' }}>
+                <div className="failure-fix-disclaimer">
                   * AI-generated suggestion by {explanation.modelUsed || activeModel}. Verify against your codebase requirements before committing.
                 </div>
               </div>
             ) : (
-              <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+              <p className="failure-fix-placeholder">
                 Use {activeModel} to explain this failure and suggest a fix based on the configured expected behavior.
               </p>
             )}
           </div>
-
         </div>
       </div>
     </div>

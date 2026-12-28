@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>APIForge — Deterministic API Edge-Case Verification</title>
-  <meta name="description" content="AI proposes adversarial edge cases from plain-English business rules. A deterministic HTTP runner and assertion engine decide pass or fail." />
+  <meta name="description" content="AI proposes adversarial edge cases from plain-English business rules, OpenAPI specs, or Postman v2.1 collections. A deterministic HTTP runner and assertion engine decide pass or fail." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -14,11 +14,12 @@
   <header class="nav">
     <div class="container nav-inner">
       <a href="#" class="brand">
-        <span class="brand-mark">AF</span>
+        <span class="brand-mark" aria-hidden="true">AF</span>
         <span>APIForge</span>
+        <span class="nav-version">v2.1.0</span>
       </a>
       <nav class="nav-links" aria-label="Primary">
-        <a href="#quickstart" class="hide-mobile">Quickstart</a>
+        <a href="#features" class="hide-mobile">Features</a>
         <a href="#import" class="hide-mobile">Import</a>
         <a href="#cli" class="hide-mobile">CLI</a>
         <a href="#categories" class="hide-mobile">Categories</a>
@@ -32,25 +33,28 @@
     <section class="hero">
       <div class="container hero-grid">
         <div>
-          <span class="kicker">OPEN SOURCE · MIT LICENSE · v1.5.0</span>
           <h1>Find out how your API really behaves.</h1>
           <p class="hero-sub">
-            Gemini or Gemma models propose edge cases from plain-English business rules — or import an OpenAPI 3.0.x / Swagger 2.0 spec to start from an existing contract.
-            A deterministic HTTP runner and assertion engine evaluate the actual responses; AI never decides pass or fail.
+            Gemini or Gemma models propose adversarial edge cases from plain-English business rules, OpenAPI 3.0.x / Swagger 2.0 specs, or Postman v2.1 collections.
+            A deterministic HTTP runner streams real verdicts and evaluates assertions; AI never decides pass or fail.
           </p>
           <div class="hero-actions">
-            <a href="#quickstart" class="btn btn-primary">Run the demo</a>
-            <a href="https://github.com/INSVikrant54/APIForge" class="btn btn-secondary" target="_blank" rel="noopener noreferrer">View Source</a>
+            <a href="https://apiforge-ofwf.onrender.com/" class="btn btn-primary" target="_blank" rel="noopener noreferrer">Open live demo</a>
+            <a href="#quickstart" class="btn btn-secondary">Run locally</a>
+            <a href="https://github.com/INSVikrant54/APIForge" class="btn btn-secondary" target="_blank" rel="noopener noreferrer">View source</a>
           </div>
+          <p class="hero-note">
+            MIT License · Open source · No API key needed for the built-in vulnerable/safe Order API sandbox.
+          </p>
         </div>
 
         <aside class="console-card" aria-label="Sample verification run">
           <div class="console-header">
             <span>POST /api/demo/orders</span>
-            <span>HTTP Runner · Assertions</span>
+            <span>Chunk 1/1 · Depth: standard</span>
           </div>
           <div class="console-body">
-            <div><span style="color: var(--text-dim);">// Business rule: "Quantity must be &gt; 0"</span></div>
+            <div class="console-comment">// Business rule: &quot;Quantity must be &gt; 0&quot;</div>
             <div class="verdict-row">
               <span>demo-001 · valid order (qty: 2)</span>
               <span class="badge badge-pass">PASS · 201</span>
@@ -61,46 +65,39 @@
             </div>
             <div class="verdict-row">
               <span>demo-009 · ambiguous tax rule</span>
-              <span class="badge badge-warn">CONFIRM EXPECTATION</span>
+              <span class="badge badge-warn">CONFIRM</span>
             </div>
-            <div style="margin-top: 12px; color: var(--text-dim);">
-              → Exported to Jest, Pytest, &amp; sanitized cURL
+            <div class="console-footer">
+              → Exported to Jest, Pytest, Postman &amp; cURL
             </div>
           </div>
         </aside>
       </div>
     </section>
 
-    <section id="quickstart" class="section">
+    <section id="features" class="section">
       <div class="container">
         <div class="section-header">
-          <h2>Run APIForge locally</h2>
-          <p>Try the built-in demo without an API key, or configure a Gemini or Gemma model to generate a test plan for your API.</p>
+          <h2>Built for real API verification workflows</h2>
+          <p>Everything shipped through v2.1.0 shares one resolver, one SSRF guard, and one deterministic assertion engine across the browser and CLI.</p>
         </div>
-        <div class="steps-grid">
-          <div class="card">
-            <div class="card-num">01 · CLONE &amp; INSTALL</div>
-            <h3>Install dependencies</h3>
-            <p>Monorepo with Express backend and React + Vite console.</p>
-            <pre class="code-snippet">git clone https://github.com/INSVikrant54/APIForge.git
-cd APIForge &amp;&amp; npm run install:all</pre>
-          </div>
-          <div class="card">
-            <div class="card-num">02 · LAUNCH</div>
-            <h3>Start server &amp; UI</h3>
-            <p>No API key required to evaluate the interactive Order API sandbox.</p>
-            <pre class="code-snippet">npm run dev
-# Open http://localhost:5173</pre>
-          </div>
-          <div class="card">
-            <div class="card-num">03 · VERIFY &amp; EXPORT</div>
-            <h3>Catch defects &amp; export</h3>
-            <p>Run the demo to prepare its test plan, execute the tests, inspect a failing case, switch to the safe demo, then rerun and export.</p>
-            <pre class="code-snippet">Run the demo
-Run selected tests
-Inspect failure
-Use safe demo</pre>
-          </div>
+        <div class="feature-grid">
+          <article class="card">
+            <h3>Configurable depth &amp; live streaming</h3>
+            <p>Choose <code>auto</code>, <code>quick</code> (~8–12), <code>standard</code> (~18–22), or <code>deep</code> (~35–42) targets without padding simple APIs. Chunked generation, deduplication, and bounded execution (concurrency 1–5, delay 0–5000 ms) stream live NDJSON progress with cancel support and ETA.</p>
+          </article>
+          <article class="card">
+            <h3>Grouped review queue</h3>
+            <p>Generated suites group by category with collapsible counts, severity/status filters, <code>requiresReview</code> gating, bulk <strong>Confirm visible</strong>, <strong>Run failed only</strong> reruns, and visible coverage or partial-generation notices.</p>
+          </article>
+          <article class="card">
+            <h3>Environments &amp; auth helpers</h3>
+            <p>Switch between <code>development</code>, <code>staging</code>, and <code>production</code> using <code>{{baseUrl}}</code> and <code>{{apiKey}}</code> placeholders. Per-environment auth helpers (Bearer, API key header/query, Basic) read variables by name so secrets never hit storage, history, or exports.</p>
+          </article>
+          <article class="card">
+            <h3>Multi-endpoint batch runs</h3>
+            <p>Select up to 5 imported OpenAPI operations and execute them sequentially at 10 requests/minute. Failures isolate per endpoint tab, navigating away cancels cleanly, and every endpoint inherits the active environment and auth config.</p>
+          </article>
         </div>
       </div>
     </section>
@@ -108,60 +105,93 @@ Use safe demo</pre>
     <section id="import" class="section">
       <div class="container">
         <div class="section-header">
-          <h2>Import an OpenAPI / Swagger spec</h2>
-          <p>Paste or upload an OpenAPI 3.0.x or Swagger 2.0 JSON/YAML document to pre-fill operations, parameters, sample request bodies, and the success status codes declared in the contract.</p>
+          <h2>Import specs and collections safely</h2>
+          <p>Start from contracts you already maintain. Imported files are parsed strictly as data — scripts are never executed and external <code>$ref</code>s are never fetched.</p>
+        </div>
+        <div class="steps-grid">
+          <article class="card">
+            <h3>OpenAPI 3.0.x &amp; Swagger 2.0</h3>
+            <p>JSON or safe YAML subset up to 1 MiB and 200 operations. Resolves local <code>#/</code> refs, preserves explicit 2xx success codes, and extracts up to 20 bounded schema constraints while omitting sensitive example values.</p>
+            <pre class="code-snippet">POST /api/openapi/parse
+{ &quot;source&quot;: &quot;&lt;spec text&gt;&quot; }</pre>
+          </article>
+          <article class="card">
+            <h3>Postman Collection v2.1</h3>
+            <p>Strict v2.1 JSON import (1 MiB / 50 requests) that preserves <code>{{variable}}</code> placeholders and rejects legacy v1.0 files with clear guidance. Pre-request and test scripts are ignored completely.</p>
+            <pre class="code-snippet">Import Postman → Read collection
+→ Use request</pre>
+          </article>
+          <article class="card">
+            <h3>Security &amp; regression exports</h3>
+            <p>Export verified suites to <strong>Jest</strong>, <strong>Pytest</strong>, or <strong>Postman v2.1</strong>. Literal auth, cookie, and API-key headers are stripped/redacted automatically, and private/local targets remain blocked by the SSRF guard.</p>
+            <pre class="code-snippet">Export → Jest | Pytest | Postman v2.1
+// Verified failures guard built in</pre>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="quickstart" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2>Run APIForge locally</h2>
+          <p>Try the hosted sandbox immediately via the <a class="inline-link" href="https://apiforge-ofwf.onrender.com/" target="_blank" rel="noopener noreferrer">live Render demo</a>, or run locally in three steps with no API key required.</p>
         </div>
         <div class="steps-grid">
           <div class="card">
-            <div class="card-num">01 · SUPPORTED SCOPE</div>
-            <h3>Contracts, not scripts</h3>
-            <p>OpenAPI 3.0.x and Swagger 2.0 in JSON or a safe YAML subset. Only GET, POST, PUT, PATCH and DELETE operations are extracted. Local #/ references are resolved; external references are rejected, never fetched.</p>
+            <div class="step-label">Step 1 · Install</div>
+            <h3>Clone and install packages</h3>
+            <p>Each package maintains its own lockfile and dependencies.</p>
+            <pre class="code-snippet">git clone https://github.com/INSVikrant54/APIForge.git
+cd APIForge &amp;&amp; npm run install:all</pre>
           </div>
           <div class="card">
-            <div class="card-num">02 · IN THE WORKSPACE</div>
-            <h3>Import, then verify</h3>
-            <p>Choose “Import OpenAPI”, paste a spec or choose a file, click “Read specification”, and select an operation to pre-fill the request and its declared expectations. The deterministic runner still decides pass or fail.</p>
-            <pre class="code-snippet">Import OpenAPI → Read specification
-→ Select operation → Generate plan</pre>
+            <div class="step-label">Step 2 · Launch</div>
+            <h3>Start server and workspace</h3>
+            <p>Offline demo mode works automatically without <code>GEMINI_API_KEY</code>.</p>
+            <pre class="code-snippet">npm run dev
+# Open http://localhost:5173</pre>
           </div>
           <div class="card">
-            <div class="card-num">03 · BOUNDS &amp; SECURITY</div>
-            <h3>Deliberately limited</h3>
-            <p>Specs are capped at 1 MiB and 200 operations. External $refs are rejected, never fetched, and server template variables are not auto-expanded. Local and private API targets stay blocked by the SSRF guard — a base URL in a spec does not bypass that check.</p>
-            <pre class="code-snippet">POST /api/openapi/parse
-{ "source": "&lt;spec text&gt;" }</pre>
+            <div class="step-label">Step 3 · Verify</div>
+            <h3>Catch defects and export</h3>
+            <p>Run the vulnerable demo, inspect a failing verdict and its cURL, switch to safe mode, rerun, and export for CI.</p>
+            <pre class="code-snippet">Run the demo → Run tests
+→ Inspect failure → Export</pre>
           </div>
         </div>
-        <p style="margin-top: 18px; color: var(--text-muted); font-size: 0.85rem;">
-          Import was the first Phase 1 slice shipped in v1.4.0. v1.5.0 adds the Phase 2 CLI and versioned suite files. Environments and variables, auth helpers, Postman import/export, and request chaining remain open.
-        </p>
       </div>
     </section>
 
     <section id="cli" class="section">
       <div class="container">
         <div class="section-header">
-          <h2>Run verification from the terminal</h2>
-          <p>The v1.5.0 CLI reuses the same deterministic runner as the web workspace, so a passing suite in the browser behaves the same in CI. From a clone, prefix each command below with <code>npm run cli --</code>; the <code>apiforge</code> binary becomes available after npm publication.</p>
+          <h2>Run verification from the CLI &amp; CI</h2>
+          <p>The CLI reuses the same deterministic runner, depth planner, and environment resolver as the web workbench. Run from a clone with <code>npm run cli --</code>.</p>
         </div>
         <div class="steps-grid">
           <div class="card">
-            <div class="card-num">01 · CONFIGURE</div>
-            <h3>Start from a config</h3>
-            <p>Create <code>apiforge.config.json</code> with a target URL and named environment. Secret values stay as variables, never as literal config values.</p>
-            <pre class="code-snippet">apiforge init --target https://api.example.com --env staging --yes</pre>
+            <h3>Initialize config</h3>
+            <p>Create <code>apiforge.config.json</code> with named environment placeholders — secret values are never written to disk.</p>
+            <pre class="code-snippet">npm run cli -- init \
+  --target https://api.example.com \
+  --env development,staging,production \
+  --secret API_KEY --yes</pre>
           </div>
           <div class="card">
-            <div class="card-num">02 · IMPORT</div>
-            <h3>Version a suite file</h3>
-            <p>Import an OpenAPI or Swagger document into a versioned suite file that can be committed to git alongside the service it verifies.</p>
-            <pre class="code-snippet">apiforge import openapi.yaml --out apiforge.suite.json</pre>
+            <h3>Import a versioned suite</h3>
+            <p>Convert OpenAPI or Swagger specs into <code>apiforge.suite.json</code> with optional depth caps.</p>
+            <pre class="code-snippet">npm run cli -- import openapi.yaml \
+  --out apiforge.suite.json \
+  --depth standard</pre>
           </div>
           <div class="card">
-            <div class="card-num">03 · RUN IN CI</div>
-            <h3>Machine-readable results</h3>
-            <p>Run against an environment and emit text, JSON, JUnit XML, or SARIF. Exit codes distinguish pass, failure/review, and execution errors.</p>
-            <pre class="code-snippet">apiforge run apiforge.suite.json --env staging --ci --format junit</pre>
+            <h3>Execute with CI reports</h3>
+            <p>Emit text, JSON, JUnit XML, or SARIF 2.1.0 with bounded concurrency and pacing. Exit codes: <code>0</code> pass, <code>1</code> fail/review, <code>2</code> error.</p>
+            <pre class="code-snippet">npm run cli -- run apiforge.suite.json \
+  --env staging --secret API_KEY \
+  --concurrency 3 --delay-ms 200 \
+  --ci --format junit</pre>
           </div>
         </div>
       </div>
@@ -170,43 +200,43 @@ Use safe demo</pre>
     <section id="categories" class="section">
       <div class="container">
         <div class="section-header">
-          <h2>7 Edge-Case Verification Categories</h2>
-          <p>Every test plan balances normal behavior against adversarial inputs and business-logic violations.</p>
+          <h2>7 edge-case verification categories</h2>
+          <p>Every test plan balances baseline contracts against adversarial inputs and business-logic violations.</p>
         </div>
         <div class="cat-grid">
           <div class="card">
             <span class="cat-tag">happy_path</span>
-            <h3>Baseline Contract</h3>
-            <p>Verifies valid payloads return expected 2xx status codes and response shapes.</p>
+            <h3>Baseline contract</h3>
+            <p>Verifies valid payloads return declared 2xx status codes and response shapes.</p>
           </div>
           <div class="card">
             <span class="cat-tag">missing_field</span>
-            <h3>Missing Required Fields</h3>
+            <h3>Missing required fields</h3>
             <p>Omits required parameters one by one to catch unhandled 500s.</p>
           </div>
           <div class="card">
             <span class="cat-tag">type_validation</span>
-            <h3>Type Coercion</h3>
+            <h3>Type coercion</h3>
             <p>Sends strings for numbers, booleans for objects, and unexpected nulls.</p>
           </div>
           <div class="card">
             <span class="cat-tag">boundary</span>
-            <h3>Boundary Limits</h3>
-            <p>Probes zero, negative-one, and extreme numeric thresholds.</p>
+            <h3>Boundary limits</h3>
+            <p>Probes zero, negative-one, and extreme numeric or length thresholds.</p>
           </div>
           <div class="card">
             <span class="cat-tag">business_rule</span>
-            <h3>Plain-English Invariants</h3>
+            <h3>Plain-English invariants</h3>
             <p>Targets domain rules like non-positive quantities or negative unit prices.</p>
           </div>
           <div class="card">
             <span class="cat-tag">malformed_input</span>
-            <h3>Malformed Payloads</h3>
+            <h3>Malformed payloads</h3>
             <p>Tests empty bodies, unexpected structures, and invalid inputs.</p>
           </div>
           <div class="card">
             <span class="cat-tag">inconsistent_data</span>
-            <h3>Semantic Contradictions</h3>
+            <h3>Semantic contradictions</h3>
             <p>Detects conflicting values and flags ambiguous contracts for human review.</p>
           </div>
         </div>
@@ -217,14 +247,14 @@ Use safe demo</pre>
       <div class="container">
         <div class="section-header">
           <h2>Where APIForge fits</h2>
-          <p>Built for developers who want to know what weird inputs break their backend—without writing test boilerplate first.</p>
+          <p>Built for developers who want to discover what weird inputs break their backend without hand-writing boilerplate first.</p>
         </div>
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
                 <th>Capability</th>
-                <th class="highlight-col">APIForge</th>
+                <th class="highlight-col">APIForge v2.1.0</th>
                 <th>Postman / Bruno</th>
                 <th>Schemathesis</th>
                 <th>Qodex / Keploy</th>
@@ -233,35 +263,35 @@ Use safe demo</pre>
             <tbody>
               <tr>
                 <td>Required input to start</td>
-                <td class="highlight-col">URL + English rules, or an imported spec</td>
+                <td class="highlight-col">URL + English rules, OpenAPI, or Postman v2.1</td>
                 <td>Manual collections</td>
                 <td>OpenAPI spec</td>
                 <td>CI / traffic proxy</td>
               </tr>
               <tr>
                 <td>Adversarial edge-case discovery</td>
-                <td class="highlight-col">AI-synthesized (7 categories)</td>
+                <td class="highlight-col">AI-synthesized (7 categories, configurable depth)</td>
                 <td>Manual</td>
                 <td>Property-based fuzzing</td>
                 <td>Agent / recorded traffic</td>
               </tr>
               <tr>
                 <td>Deterministic pass/fail engine</td>
-                <td class="highlight-col">Yes (fail-closed)</td>
+                <td class="highlight-col">Yes (live streaming + fail-closed assertions)</td>
                 <td>Yes (JS scripts)</td>
                 <td>Yes (schema checks)</td>
                 <td>Varies</td>
               </tr>
               <tr>
                 <td>Built-in SSRF &amp; secret redaction</td>
-                <td class="highlight-col">DNS/IP checks + key redaction</td>
+                <td class="highlight-col">DNS/IP guard + redacted history &amp; exports</td>
                 <td>Client-side</td>
                 <td>CLI</td>
                 <td>Agent-managed</td>
               </tr>
               <tr>
                 <td>CI regression export</td>
-                <td class="highlight-col">Jest &amp; Pytest</td>
+                <td class="highlight-col">Jest, Pytest, Postman v2.1, JUnit &amp; SARIF</td>
                 <td>Newman / Bruno CLI</td>
                 <td>CLI</td>
                 <td>CI native</td>
@@ -275,8 +305,9 @@ Use safe demo</pre>
 
   <footer class="footer">
     <div class="container footer-inner">
-      <span>APIForge v1.5.0 · Open source (MIT) · Deterministic API verification</span>
+      <span>APIForge v2.1.0 · Open source (MIT) · Deterministic API verification</span>
       <div class="footer-links">
+        <a href="https://apiforge-ofwf.onrender.com/" target="_blank" rel="noopener noreferrer">Live demo</a>
         <a href="https://github.com/INSVikrant54/APIForge" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="https://github.com/INSVikrant54/APIForge/blob/main/README.md" target="_blank" rel="noopener noreferrer">README</a>
         <a href="https://github.com/INSVikrant54/APIForge/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">License</a>

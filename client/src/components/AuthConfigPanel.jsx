@@ -36,7 +36,7 @@ export default function AuthConfigPanel({ auth, variableNames = [], environmentN
   return (
     <div style={{ background: 'var(--bg-surface)', padding: '1rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
-        <KeyRound size={16} color="var(--accent-cyan)" />
+        <KeyRound size={16} className="inline-icon-ember" aria-hidden="true" />
         <h3 style={{ fontSize: '0.95rem', color: 'var(--text-main)', fontWeight: 600, margin: 0 }}>
           Authentication
         </h3>

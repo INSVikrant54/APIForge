@@ -22,12 +22,12 @@ export default function RecentRunsView({ runs = [], onLoadRun, onClearRuns }) {
     <div className="card">
       <div className="card-header">
         <div className="card-title">
-          <History size={18} color="var(--accent-cyan)" />
+          <History size={18} className="inline-icon-ember" aria-hidden="true" />
           <span>Recent runs ({runs.length})</span>
         </div>
         {confirming ? (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Clear all {runs.length} runs?</span>
+          <div className="confirm-clear-group" role="group" aria-label="Confirm clearing history">
+            <span className="confirm-clear-text">Clear all {runs.length} runs?</span>
             <button
               type="button"
               onClick={() => { onClearRuns(); setConfirming(false); }}
