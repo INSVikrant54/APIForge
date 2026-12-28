@@ -37,6 +37,9 @@
     "test:cli": "node --test cli/test/environments.test.js cli/test/import.test.js cli/test/output.test.js cli/test/run.test.js cli/test/suite.test.js cli/test/variables.test.js",
     "install:all": "npm install && npm --prefix server install && npm --prefix client install"
   },
+  "dependencies": {
+    "yaml": "^2.9.1"
+  },
   "devDependencies": {
     "concurrently": "^9.1.2"
   },
