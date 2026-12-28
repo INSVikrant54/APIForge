@@ -38,6 +38,18 @@ export default function FailureDetailModal({
   if (!test || !result) return null;
 
   const isError = result.status === 'ERROR';
+  const assertions = Array.isArray(result.assertions) ? result.assertions : [];
+
+  const formatAssertionValue = (val) => {
+    if (val === undefined) return 'undefined';
+    if (val === null) return 'null';
+    if (typeof val === 'string') return val;
+    try {
+      return JSON.stringify(val);
+    } catch {
+      return String(val);
+    }
+  };
 
   const handleCopyCurl = () => {
     if (result.curl) {
@@ -146,6 +158,51 @@ export default function FailureDetailModal({
                 || `Expected HTTP status ${test.expected?.statusCodes?.join('/')}, but the endpoint responded with ${result.actual?.status}.`}
             </div>
           </div>
+
+          {/* Expected vs Actual assertion diff */}
+          {!isError && assertions.length > 0 && (
+            <div className="failure-diff-wrap" aria-label="Assertion expected versus actual diff">
+              <div className="failure-section-label">Expected vs Actual Assertions</div>
+              <div className="failure-diff-scroll">
+                <table className="failure-diff-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Check</th>
+                      <th scope="col">Expected</th>
+                      <th scope="col">Actual</th>
+                      <th scope="col">Verdict</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {assertions.map((assertion, idx) => (
+                      <tr
+                        key={assertion.id || `assertion-${idx}`}
+                        className={assertion.passed ? 'failure-diff-row-pass' : 'failure-diff-row-fail'}
+                      >
+                        <td className="failure-diff-check">
+                          <div className="failure-diff-target">{assertion.target || assertion.type || 'assertion'}</div>
+                          {assertion.description && (
+                            <div className="failure-diff-desc">{assertion.description}</div>
+                          )}
+                        </td>
+                        <td className="failure-diff-value failure-diff-expected">
+                          <code>{formatAssertionValue(assertion.expected)}</code>
+                        </td>
+                        <td className="failure-diff-value failure-diff-actual">
+                          <code>{formatAssertionValue(assertion.actual)}</code>
+                        </td>
+                        <td className="failure-diff-verdict">
+                          <span className={`failure-diff-badge ${assertion.passed ? 'failure-diff-badge-pass' : 'failure-diff-badge-fail'}`}>
+                            {assertion.passed ? 'PASS' : 'FAIL'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           {/* Side by side: Request Input vs Actual Response */}
           <div className="test-detail-grid">

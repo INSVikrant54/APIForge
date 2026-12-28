@@ -140,3 +140,71 @@ test('suite renders coverageNote and warning, runs failed only, and guards empty
   await expect.poll(() => seenTestIds.length).toBe(2);
   expect(seenTestIds[1]).toEqual(['u-2']);
 });
+
+test('persists selected depth across reload and shows assertion diff in failure modal', async ({ page }) => {
+  await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: 'Test my API' }).click();
+
+  const deepRadio = page.getByRole('radiogroup', { name: 'Test depth' }).getByRole('radio', { name: 'Deep' });
+  await deepRadio.click();
+  await expect(deepRadio).toHaveAttribute('aria-checked', 'true');
+
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: 'Test my API' }).click();
+  await expect(
+    page.getByRole('radiogroup', { name: 'Test depth' }).getByRole('radio', { name: 'Deep' })
+  ).toHaveAttribute('aria-checked', 'true');
+
+  const suite = {
+    suiteName: 'Assertion Diff Suite',
+    summary: 'Verifies expected vs actual table',
+    tests: [
+      {
+        id: 'd-1', name: 'Rejects zero quantity', category: 'boundary', severity: 'high',
+        description: 'Zero qty', rationale: 'Boundary',
+        request: { method: 'POST', path: '/api/demo/orders', headers: {}, body: { quantity: 0 } },
+        expected: { statusCodes: [400], description: 'Bad Request' },
+        requiresReview: false, confirmed: true
+      }
+    ]
+  };
+
+  await page.route('**/api/analyze*', async (route) => {
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ success: true, data: suite }) });
+  });
+  await page.route('**/api/run-tests*', async (route) => {
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        summary: { total: 1, passed: 0, failed: 1, errors: 0, skipped: 0, needsReview: 0, durationMs: 12 },
+        results: [{
+          id: 'd-1', name: 'Rejects zero quantity', category: 'boundary', severity: 'high',
+          status: 'FAIL', durationMs: 12,
+          request: suite.tests[0].request,
+          expected: suite.tests[0].expected,
+          actual: { status: 201, statusText: 'Created', body: { order: { quantity: 0 } } },
+          failureReason: 'Expected HTTP 400, but received 201',
+          curl: "curl -X 'POST' '/api/demo/orders'",
+          assertions: [
+            { id: 'a-1', target: 'status', description: 'HTTP status check', expected: 400, actual: 201, passed: false },
+            { id: 'a-2', target: 'body.order.quantity', description: 'Echoed quantity', expected: 0, actual: 0, passed: true }
+          ]
+        }]
+      })
+    });
+  });
+
+  await page.getByLabel('Target Endpoint URL').fill('/api/demo/orders');
+  await page.getByRole('button', { name: 'Generate Test Plan' }).click();
+  await page.getByRole('button', { name: /Run 1 test/ }).click();
+  await page.getByRole('button', { name: /Inspect failure: Rejects zero quantity/ }).click();
+
+  const diffRegion = page.getByRole('dialog').getByLabel('Assertion expected versus actual diff');
+  await expect(diffRegion).toBeVisible();
+  await expect(diffRegion.getByText('HTTP status check')).toBeVisible();
+  await expect(diffRegion.getByText('400')).toBeVisible();
+  await expect(diffRegion.getByText('201')).toBeVisible();
+  await expect(diffRegion.getByText('PASS')).toBeVisible();
+  await expect(diffRegion.getByText('FAIL')).toBeVisible();
+});
