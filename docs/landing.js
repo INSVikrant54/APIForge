@@ -219,18 +219,18 @@
         var actualClass = a.ok === true ? 'diff-actual-pass' : a.ok === false ? 'diff-actual-fail' : 'diff-actual-warn';
         var verdict = a.ok === true ? 'PASS' : a.ok === false ? 'FAIL' : 'REVIEW';
         return (
-          '<tr>' +
-          '<td>' + escapeHtml(a.check) + '</td>' +
-          '<td class="diff-expected">' + escapeHtml(a.expected) + '</td>' +
-          '<td class="' + actualClass + '">' + escapeHtml(a.actual) + '</td>' +
-          '<td><span class="badge ' + badgeClass + '">' + verdict + '</span></td>' +
-          '</tr>'
+          '<div class="diff-item">' +
+          '<span class="diff-check">' + escapeHtml(a.check) + '</span>' +
+          '<span class="badge ' + badgeClass + '">' + verdict + '</span>' +
+          '<div class="diff-values">' +
+          '<span>expected: <strong class="diff-expected">' + escapeHtml(a.expected) + '</strong></span>' +
+          '<span>actual: <strong class="' + actualClass + '">' + escapeHtml(a.actual) + '</strong></span>' +
+          '</div>' +
+          '</div>'
         );
       }).join('');
       inspBody.innerHTML =
-        '<table class="diff-grid"><thead><tr>' +
-        '<th>Check</th><th>Expected</th><th>Actual</th><th>Verdict</th>' +
-        '</tr></thead><tbody>' + rows + '</tbody></table>' +
+        '<div class="diff-list">' + rows + '</div>' +
         '<p class="insp-explain">' + escapeHtml(item.explain) + '</p>';
       return;
     }

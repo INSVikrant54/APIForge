@@ -6,7 +6,7 @@
   <title>APIForge — Deterministic API Edge-Case Verification</title>
   <meta name="description" content="AI proposes adversarial edge cases from plain-English business rules, OpenAPI 3.0/3.1 specs, or Postman v2.1 collections. A deterministic HTTP runner and assertion engine decide pass or fail." />
   <meta property="og:title" content="APIForge — Find out how your API really behaves." />
-  <meta property="og:description" content="AI proposes adversarial edge cases; a deterministic HTTP runner decides pass or fail. Try the built-in vulnerable/safe Order API sandbox in your browser." />
+  <meta property="og:description" content="AI proposes edge cases; a deterministic HTTP runner decides pass or fail. Try the built-in vulnerable/safe Order API sandbox in your browser." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://insvikrant54.github.io/APIForge/" />
   <meta name="twitter:card" content="summary" />
@@ -69,7 +69,7 @@
         <div class="hero-copy">
           <h1>Find out how your API really behaves.</h1>
           <p class="hero-sub">
-            Gemini or Gemma proposes adversarial edge cases from plain-English rules, OpenAPI 3.0.x / 3.1.x / Swagger 2.0 specs, or Postman v2.1 collections. A deterministic HTTP runner and assertion engine decide pass, fail, or error &mdash; AI never guesses verdicts.
+            AI proposes edge cases from plain-English rules, OpenAPI 3.0/3.1, or Postman v2.1. A deterministic HTTP runner decides pass, fail, or error.
           </p>
           <div class="hero-actions">
             <a href="https://apiforge-ofwf.onrender.com/" class="btn btn-primary" target="_blank" rel="noopener noreferrer">
@@ -82,11 +82,11 @@
           </div>
           <p class="hero-meta">
             <span>MIT License</span>
-            <span class="dot" aria-hidden="true">&middot;</span>
+            <span aria-hidden="true">&middot;</span>
             <span>Node &gt;= 24</span>
-            <span class="dot" aria-hidden="true">&middot;</span>
+            <span aria-hidden="true">&middot;</span>
             <a href="https://github.com/INSVikrant54/APIForge/releases/tag/v2.2.0" class="hero-meta-link" target="_blank" rel="noopener noreferrer">Release v2.2.0</a>
-            <span class="dot dot-break" aria-hidden="true">&middot;</span>
+            <span class="dot-break" aria-hidden="true">&middot;</span>
             <span>No API key needed for demo</span>
           </p>
         </div>
@@ -108,7 +108,7 @@
 
           <div class="workbench-rule">
             <span class="rule-label">Rule</span>
-            <span>&ldquo;Quantity must be &gt; 0. Unit price cannot be negative. Total price must equal quantity &times; unit price.&rdquo;</span>
+            <span>Quantity &gt; 0, non-negative price, total equals qty &times; price.</span>
           </div>
 
           <div class="workbench-rows" id="sim-rows" role="listbox" aria-label="Simulated verification cases"></div>
@@ -131,23 +131,23 @@
       </div>
     </section>
 
-    <section class="proof-strip" aria-label="Verified v2.2.0 engineering facts">
+    <section class="proof-strip" aria-label="Verified v2.2.0 facts">
       <div class="container proof-grid">
         <div class="proof-item">
           <span class="proof-value">7 categories</span>
-          <span class="proof-label">Happy path through inconsistent data</span>
+          <span class="proof-label">Happy path to contradictions</span>
         </div>
         <div class="proof-item">
           <span class="proof-value">8 operators</span>
-          <span class="proof-label">Fail-closed deterministic assertions</span>
+          <span class="proof-label">Fail-closed assertions</span>
         </div>
         <div class="proof-item">
           <span class="proof-value">249 / 38 / 16</span>
-          <span class="proof-label">Server, CLI, and Playwright checks</span>
+          <span class="proof-label">Server, CLI &amp; E2E checks</span>
         </div>
         <div class="proof-item">
           <span class="proof-value">0 CVEs</span>
-          <span class="proof-label">Audited server &amp; client lockfiles</span>
+          <span class="proof-label">Clean server &amp; client audits</span>
         </div>
       </div>
     </section>
@@ -155,88 +155,87 @@
     <section id="workflow" class="section">
       <div class="container">
         <div class="section-header">
-          <h2>Built as a real engineering loop, not a demo toy</h2>
-          <p>Every part of the v2.2.0 workbench shares one environment resolver, one DNS-pinned SSRF guard, and one deterministic assertion engine across browser and CLI.</p>
+          <h2>How the workbench works</h2>
+          <p>One environment resolver, SSRF guard, and assertion engine shared across the web app and CLI.</p>
         </div>
 
-        <div class="ledger">
-          <div class="ledger-row">
-            <div class="ledger-head">
-              <h3>Configurable depth &amp; live streaming</h3>
-              <span class="ledger-meta">auto &middot; quick &middot; standard &middot; deep</span>
-            </div>
-            <p>Choose targets up to 45 (validator cap <code>[1, 60]</code>) without padding simple endpoints. Chunked generation keeps <code>quick</code> as a single LLM call, tolerates partial chunk failures, and deduplicates by canonical request + category hash. The runner executes with bounded concurrency (<code>1&ndash;5</code>), pacing delay (<code>0&ndash;5000 ms</code>), <code>AbortSignal.any</code> cancellation, and live NDJSON progress &mdash; elapsed time during AI generation (no fake ETA) and real ETA during execution.</p>
-          </div>
+        <div class="feature-grid">
+          <article class="feature-item">
+            <h3>Configurable depth &amp; live streaming</h3>
+            <p class="feature-meta">auto &middot; quick &middot; standard &middot; deep</p>
+            <p>Target up to 45 cases without padding simple endpoints. Bounded concurrency (1&ndash;5), pacing delay, cancellation, and live NDJSON progress with honest ETA during execution.</p>
+          </article>
 
-          <div class="ledger-row">
-            <div class="ledger-head">
-              <h3>Grouped human-in-the-loop review queue</h3>
-              <span class="ledger-meta">confirm &middot; filter &middot; rerun failed</span>
-            </div>
-            <p>Ambiguous contract expectations arrive gated behind <code>requiresReview</code> so nothing executes unapproved. Collapse by category, filter by severity/status, bulk-approve with <strong>Confirm visible</strong>, rerun only broken endpoints with <strong>Run failed only</strong>, and inspect expected-vs-actual assertion diffs alongside sanitized reproduction cURLs.</p>
-          </div>
+          <article class="feature-item">
+            <h3>Human-in-the-loop review queue</h3>
+            <p class="feature-meta">confirm &middot; filter &middot; rerun failed</p>
+            <p>Ambiguous cases pause behind <code>requiresReview</code> until confirmed. Group by category, filter by severity or status, bulk-confirm, and rerun only broken tests.</p>
+          </article>
 
-          <div class="ledger-row">
-            <div class="ledger-head">
-              <h3>Specs, collections &amp; multi-endpoint batches</h3>
-              <span class="ledger-meta">OpenAPI 3.0/3.1 &middot; Swagger 2.0 &middot; Postman v2.1</span>
-            </div>
-            <p>Paste or upload JSON/YAML specs (1 MiB / 200 operations, local <code>#/</code> refs only, OpenAPI 3.1 <code>type</code> arrays, <code>const</code>, <code>examples</code>, and numeric <code>exclusiveMinimum</code>/<code>exclusiveMaximum</code>) or strict Postman v2.1 collections (1 MiB / 50 requests, scripts never executed). Batch up to 5 endpoints sequentially with isolated per-endpoint tabs.</p>
-          </div>
+          <article class="feature-item">
+            <h3>Contracts &amp; multi-endpoint batches</h3>
+            <p class="feature-meta">OpenAPI 3.0/3.1 &middot; Swagger 2.0 &middot; Postman v2.1</p>
+            <p>Import specs or collections strictly as data &mdash; scripts never run and external refs are never fetched. Batch up to 5 operations sequentially with isolated results.</p>
+          </article>
 
-          <div class="ledger-row">
-            <div class="ledger-head">
-              <h3>Environments &amp; per-environment auth</h3>
-              <span class="ledger-meta">dev &middot; staging &middot; production</span>
-            </div>
-            <p>Switch targets with <code>{{baseUrl}}</code> and <code>{{apiKey}}</code> placeholders. Bearer, API key (header or query), and Basic auth reference environment variables by name &mdash; secrets stay strictly in memory, are omitted from AI generation requests, and are redacted across logs, NDJSON streams, cURL, history, and exports.</p>
-          </div>
+          <article class="feature-item">
+            <h3>Environments &amp; auth helpers</h3>
+            <p class="feature-meta">dev &middot; staging &middot; production</p>
+            <p>Use <code>{{baseUrl}}</code> placeholders and per-environment Bearer, API key, or Basic auth. Secrets stay in memory and are redacted across logs, streams, and exports.</p>
+          </article>
         </div>
       </div>
     </section>
 
     <section id="security" class="section section-tinted">
-      <div class="container split-layout">
-        <div class="split-intro">
-          <h2>Defense-in-depth by default</h2>
-          <p>Pointing a test runner at arbitrary URLs is a real security boundary. APIForge enforces these controls server-side on every request, stream event, and export.</p>
+      <div class="container">
+        <div class="section-header section-header-row">
+          <div>
+            <h2>Defense-in-depth by default</h2>
+            <p>Hardened server-side checks protect every outbound request, stream event, and exported test file.</p>
+          </div>
           <a href="https://github.com/INSVikrant54/APIForge/blob/main/server/middleware/ssrfGuard.js" class="inline-link" target="_blank" rel="noopener noreferrer">Inspect ssrfGuard.js &rarr;</a>
         </div>
 
-        <dl class="spec-list">
+        <dl class="spec-grid">
           <div class="spec-item">
             <dt>DNS-pinned SSRF guard</dt>
-            <dd>Resolves DNS once, rejects private/reserved IPv4, IPv6, IANA, NAT64 (<code>64:ff9b::/96</code>), and cloud metadata ranges, and pins the validated IP with <code>agent: false</code>, preserved <code>Host</code> / TLS SNI, and manual redirects. Only internal <code>/api/demo/</code> routes are exempt.</dd>
+            <dd>Resolves DNS once, blocks private/reserved IPv4, IPv6, NAT64, and metadata ranges, and pins the IP with manual redirects.</dd>
           </div>
           <div class="spec-item">
             <dt>Streaming 100 KB response cap</dt>
-            <dd>Reads response chunks directly and destroys the socket immediately on overflow so large or malicious targets cannot exhaust memory.</dd>
+            <dd>Reads response chunks directly and aborts the socket on overflow so huge responses cannot exhaust memory.</dd>
           </div>
           <div class="spec-item">
-            <dt>Fail-closed, prototype-safe engine</dt>
-            <dd>Unknown assertion operators always fail. <code>getValueByPath</code> blocks <code>__proto__</code>, <code>constructor</code>, and <code>prototype</code>, and enforces own-property checks.</dd>
+            <dt>Fail-closed assertion engine</dt>
+            <dd>Unknown operators always fail. Path lookup blocks prototype keys and enforces own-property access.</dd>
           </div>
           <div class="spec-item">
-            <dt>9-header redaction &amp; POSIX cURL</dt>
-            <dd>One shared policy redacts <code>authorization</code>, <code>cookie</code>, <code>set-cookie</code>, <code>x-api-key</code>, <code>proxy-authorization</code>, <code>x-auth-token</code>, <code>x-access-token</code>, <code>api-key</code>, and <code>x-gemini-api-key</code>. Copied cURL uses safe POSIX single-quote escaping.</dd>
+            <dt>9-header redaction &amp; safe cURL</dt>
+            <dd>Redacts auth, cookie, token, and API-key headers everywhere and formats cURL with POSIX single-quote escaping.</dd>
           </div>
           <div class="spec-item">
-            <dt>Headers, CSP &amp; rate limits</dt>
-            <dd>Express serves <code>nosniff</code>, <code>no-referrer</code>, <code>DENY</code>, <code>Permissions-Policy</code>, and a SHA-256 CSP; AI routes enforce per-minute limits and <code>maxOutputTokens</code> + <code>429</code> quota handling.</dd>
+            <dt>Security headers &amp; rate limits</dt>
+            <dd>Ships <code>nosniff</code>, <code>DENY</code>, <code>no-referrer</code>, SHA-256 CSP, per-minute AI limits, and 429 quota handling.</dd>
           </div>
           <div class="spec-item">
-            <dt>Safe regression code-gen</dt>
-            <dd>Pytest exports use <code>json.loads(r&quot;&quot;&quot;...&quot;&quot;&quot;)</code> (no corrupting string replacements); Jest uses <code>JSON.stringify</code>. Both emit all 8 assertions and preserve full <code>statusCodes</code> arrays without inventing <code>200</code>.</dd>
+            <dt>Safe Jest &amp; Pytest code-gen</dt>
+            <dd>Emits all 8 assertions and full status arrays via <code>json.loads</code> and <code>JSON.stringify</code> &mdash; no brittle string replacement.</dd>
           </div>
         </dl>
+
+        <p class="redacted-note">
+          <strong>Redacted headers:</strong>
+          <span>authorization &middot; cookie &middot; set-cookie &middot; x-api-key &middot; proxy-authorization &middot; x-auth-token &middot; x-access-token &middot; api-key &middot; x-gemini-api-key</span>
+        </p>
       </div>
     </section>
 
     <section id="cli" class="section">
       <div class="container">
         <div class="section-header">
-          <h2>Run the same engine from your terminal &amp; CI</h2>
-          <p>The CLI reuses the exact same runner, depth planner, and environment resolver as the web app. Exit codes: <code>0</code> pass, <code>1</code> fail or review needed, <code>2</code> config/execution error.</p>
+          <h2>Run the same engine in your terminal &amp; CI</h2>
+          <p>Shared runner and resolver. Exit codes: <code>0</code> pass, <code>1</code> fail or review, <code>2</code> error.</p>
         </div>
 
         <div class="terminal-panel">
@@ -244,8 +243,8 @@
             <div class="cli-tabs" role="tablist" aria-label="CLI command examples">
               <button type="button" class="cli-tab is-active" role="tab" aria-selected="true" data-cli="init">init</button>
               <button type="button" class="cli-tab" role="tab" aria-selected="false" data-cli="import">import</button>
-              <button type="button" class="cli-tab" role="tab" aria-selected="false" data-cli="run">run --ci</button>
-              <button type="button" class="cli-tab" role="tab" aria-selected="false" data-cli="summary">--format summary</button>
+              <button type="button" class="cli-tab" role="tab" aria-selected="false" data-cli="run">run</button>
+              <button type="button" class="cli-tab" role="tab" aria-selected="false" data-cli="summary">summary</button>
             </div>
             <button type="button" id="cli-copy" class="copy-btn">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -265,17 +264,17 @@
     <section id="categories" class="section">
       <div class="container">
         <div class="section-header">
-          <h2>7 edge-case verification categories</h2>
-          <p>Every generated plan balances normal contract behavior against adversarial payloads and domain invariants.</p>
+          <h2>7 edge-case categories</h2>
+          <p>Every plan balances normal contracts against adversarial inputs and business rules.</p>
         </div>
-        <div class="category-list">
-          <div class="cat-row"><code class="cat-tag">happy_path</code><span>Valid payloads returning declared 2xx status codes and expected response shapes.</span></div>
-          <div class="cat-row"><code class="cat-tag">missing_field</code><span>Omits required parameters one by one to expose unhandled 500s.</span></div>
-          <div class="cat-row"><code class="cat-tag">type_validation</code><span>Supplies incompatible types such as strings for numbers, booleans for objects, and nulls.</span></div>
-          <div class="cat-row"><code class="cat-tag">boundary</code><span>Probes zero, negative-one, and numeric or length limits from the contract.</span></div>
-          <div class="cat-row"><code class="cat-tag">business_rule</code><span>Targets plain-English invariants like positive quantity or non-negative unit price.</span></div>
-          <div class="cat-row"><code class="cat-tag">malformed_input</code><span>Sends empty bodies, invalid structures, and unexpected payload shapes.</span></div>
-          <div class="cat-row"><code class="cat-tag">inconsistent_data</code><span>Tests conflicting values and flags ambiguous contracts for human confirmation.</span></div>
+        <div class="category-grid">
+          <div class="cat-item"><code class="cat-tag">happy_path</code><span>Declared 2xx responses and valid payload shapes.</span></div>
+          <div class="cat-item"><code class="cat-tag">missing_field</code><span>Omits required fields one by one to catch 500s.</span></div>
+          <div class="cat-item"><code class="cat-tag">type_validation</code><span>Strings for numbers, booleans for objects, unexpected nulls.</span></div>
+          <div class="cat-item"><code class="cat-tag">boundary</code><span>Zero, negative-one, min/max, and length thresholds.</span></div>
+          <div class="cat-item"><code class="cat-tag">business_rule</code><span>Violates plain-English rules like positive quantity.</span></div>
+          <div class="cat-item"><code class="cat-tag">malformed_input</code><span>Empty bodies and invalid request structures.</span></div>
+          <div class="cat-item"><code class="cat-tag">inconsistent_data</code><span>Conflicting values flagged for human review.</span></div>
         </div>
       </div>
     </section>
@@ -284,10 +283,10 @@
       <div class="container">
         <div class="section-header">
           <h2>Where APIForge fits</h2>
-          <p>Built for developers who want to catch weird edge cases before writing boilerplate test harnesses.</p>
+          <p>Find edge cases in minutes before writing boilerplate test harnesses.</p>
         </div>
         <div class="table-wrap">
-          <table>
+          <table class="compare-table">
             <thead>
               <tr>
                 <th>Capability</th>
@@ -299,39 +298,39 @@
             </thead>
             <tbody>
               <tr>
-                <td>Input required to start</td>
-                <td class="highlight-col">URL + English rules, OpenAPI, or Postman v2.1</td>
-                <td>Manual collections</td>
-                <td>OpenAPI spec</td>
-                <td>CI / traffic proxy</td>
+                <td data-label="Capability">Input to start</td>
+                <td class="highlight-col" data-label="APIForge v2.2.0">URL + English rules, OpenAPI, or Postman v2.1</td>
+                <td data-label="Postman / Bruno">Manual collections</td>
+                <td data-label="Schemathesis">OpenAPI spec</td>
+                <td data-label="Qodex / Keploy">CI / traffic proxy</td>
               </tr>
               <tr>
-                <td>Edge-case discovery</td>
-                <td class="highlight-col">AI-synthesized (7 categories, configurable depth)</td>
-                <td>Manual</td>
-                <td>Property-based fuzzing</td>
-                <td>Agent / recorded traffic</td>
+                <td data-label="Capability">Edge-case discovery</td>
+                <td class="highlight-col" data-label="APIForge v2.2.0">AI-synthesized (7 categories, depth caps)</td>
+                <td data-label="Postman / Bruno">Manual</td>
+                <td data-label="Schemathesis">Property-based fuzzing</td>
+                <td data-label="Qodex / Keploy">Agent / recorded traffic</td>
               </tr>
               <tr>
-                <td>Pass/fail authority</td>
-                <td class="highlight-col">Deterministic HTTP runner (fail-closed)</td>
-                <td>JS scripts</td>
-                <td>Schema checks</td>
-                <td>Varies</td>
+                <td data-label="Capability">Pass/fail authority</td>
+                <td class="highlight-col" data-label="APIForge v2.2.0">Deterministic runner (fail-closed)</td>
+                <td data-label="Postman / Bruno">JS scripts</td>
+                <td data-label="Schemathesis">Schema checks</td>
+                <td data-label="Qodex / Keploy">Varies</td>
               </tr>
               <tr>
-                <td>SSRF &amp; secret redaction</td>
-                <td class="highlight-col">DNS-pinned guard + 9-header redaction</td>
-                <td>Client-side</td>
-                <td>CLI</td>
-                <td>Agent-managed</td>
+                <td data-label="Capability">SSRF &amp; redaction</td>
+                <td class="highlight-col" data-label="APIForge v2.2.0">DNS-pinned guard + 9-header policy</td>
+                <td data-label="Postman / Bruno">Client-side</td>
+                <td data-label="Schemathesis">CLI</td>
+                <td data-label="Qodex / Keploy">Agent-managed</td>
               </tr>
               <tr>
-                <td>Regression exports &amp; CI</td>
-                <td class="highlight-col">Jest, Pytest, Postman v2.1, JUnit, SARIF, summary</td>
-                <td>Newman / Bruno CLI</td>
-                <td>CLI</td>
-                <td>CI native</td>
+                <td data-label="Capability">Exports &amp; CI</td>
+                <td class="highlight-col" data-label="APIForge v2.2.0">Jest, Pytest, Postman, JUnit, SARIF, summary</td>
+                <td data-label="Postman / Bruno">Newman / Bruno CLI</td>
+                <td data-label="Schemathesis">CLI</td>
+                <td data-label="Qodex / Keploy">CI native</td>
               </tr>
             </tbody>
           </table>
@@ -343,10 +342,10 @@
       <div class="container closing-layout">
         <div class="closing-copy">
           <h2>Try it in under a minute</h2>
-          <p>Open the hosted sandbox immediately with zero setup, or clone and run locally with Node &gt;= 24. No <code>GEMINI_API_KEY</code> is needed for demo mode.</p>
+          <p>Use the hosted sandbox immediately with zero setup, or run locally on Node &gt;= 24 with no API key required.</p>
           <div class="hero-actions">
             <a href="https://apiforge-ofwf.onrender.com/" class="btn btn-primary" target="_blank" rel="noopener noreferrer">Open live demo</a>
-            <a href="https://github.com/INSVikrant54/APIForge" class="btn btn-secondary" target="_blank" rel="noopener noreferrer">Star on GitHub</a>
+            <a href="https://github.com/INSVikrant54/APIForge" class="btn btn-secondary" target="_blank" rel="noopener noreferrer">View on GitHub</a>
           </div>
         </div>
         <div class="terminal-panel terminal-compact">
@@ -370,7 +369,7 @@ npm run dev
 
   <footer class="footer">
     <div class="container footer-inner">
-      <span>APIForge v2.2.0 &middot; MIT License &middot; Deterministic API verification</span>
+      <span>APIForge v2.2.0 &middot; MIT License</span>
       <div class="footer-links">
         <a href="https://apiforge-ofwf.onrender.com/" target="_blank" rel="noopener noreferrer">Live demo</a>
         <a href="https://github.com/INSVikrant54/APIForge" target="_blank" rel="noopener noreferrer">GitHub</a>
