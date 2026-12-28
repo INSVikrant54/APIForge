@@ -1036,7 +1036,7 @@ h1 {
   justify-content: space-between;
   gap: 6px 12px;
   font-family: var(--font-mono);
-  font-size: 0.74rem;
+  font-size: 0.78rem;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
