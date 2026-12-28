@@ -4,6 +4,9 @@
   "description": "APIForge Express Backend & Test Runner",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "main": "index.js",
   "scripts": {
     "start": "node index.js",

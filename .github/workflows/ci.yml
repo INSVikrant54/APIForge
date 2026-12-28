@@ -29,6 +29,11 @@ jobs:
       - name: Install dependencies
         run: npm run install:all
 
+      - name: Audit dependencies
+        run: |
+          npm --prefix server audit --audit-level=high
+          npm --prefix client audit --audit-level=high
+
       - name: Build client
         run: npm run build
 
