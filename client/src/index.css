@@ -2269,6 +2269,104 @@ pre.code-block {
   color: var(--text-main);
 }
 
+.failure-diff-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.failure-diff-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+}
+
+.failure-diff-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-xs);
+}
+
+.failure-diff-table th {
+  text-align: left;
+  padding: 0.5rem 0.65rem;
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-weight: 600;
+  border-bottom: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+
+.failure-diff-table td {
+  padding: 0.5rem 0.65rem;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: top;
+}
+
+.failure-diff-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.failure-diff-row-fail {
+  background: var(--bg-fail);
+}
+
+.failure-diff-target {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.failure-diff-desc {
+  color: var(--text-muted);
+  margin-top: 0.15rem;
+  line-height: 1.35;
+}
+
+.failure-diff-value code {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+.failure-diff-expected code {
+  color: var(--color-pass);
+}
+
+.failure-diff-row-fail .failure-diff-actual code {
+  color: var(--color-fail);
+}
+
+.failure-diff-row-pass .failure-diff-actual code {
+  color: var(--text-main);
+}
+
+.failure-diff-verdict {
+  white-space: nowrap;
+}
+
+.failure-diff-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.failure-diff-badge-pass {
+  color: var(--color-pass);
+  background: var(--bg-pass);
+  border: 1px solid var(--border-pass);
+}
+
+.failure-diff-badge-fail {
+  color: var(--color-fail);
+  background: var(--bg-fail);
+  border: 1px solid var(--border-fail);
+}
+
 .failure-request-meta {
   display: flex;
   align-items: center;

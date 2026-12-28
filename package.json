@@ -10,6 +10,23 @@
   "bin": {
     "apiforge": "./cli/index.js"
   },
+  "files": [
+    "cli/index.js",
+    "cli/commands/**/*.js",
+    "cli/lib/**/*.js",
+    "server/services/openApiParser.js",
+    "server/services/testRunner.js",
+    "server/services/httpExecutor.js",
+    "server/services/assertionEngine.js",
+    "server/middleware/ssrfGuard.js",
+    "server/utils/depthConfig.js",
+    "server/utils/environmentResolver.js",
+    "server/utils/curlGenerator.js",
+    "server/utils/redactHeaders.js",
+    "server/utils/schemaConstraints.js",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "dev": "concurrently -n \"SERVER,CLIENT\" -c \"blue,magenta\" \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
     "dev:server": "npm --prefix server run dev",

@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { PRESETS } from '../utils/presets.js';
 import { buildConfigFromEndpoint } from '../utils/openApiEndpoint.js';
 import { runBatch } from '../utils/batchRunner.js';
@@ -12,6 +12,18 @@ import {
 } from '../utils/environments.js';
 import { redactSecrets, redactText } from '../../../server/utils/environmentResolver.js';
 import { generateTestPlanApi, runTestsApi, explainFailureApi } from '../services/api.js';
+
+const DEPTH_STORAGE_KEY = 'apiforge_depth_v1';
+const VALID_DEPTHS = ['auto', 'quick', 'standard', 'deep'];
+
+function loadSavedDepth() {
+  try {
+    const saved = localStorage.getItem(DEPTH_STORAGE_KEY);
+    return VALID_DEPTHS.includes(saved) ? saved : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
 
 /**
  * All test-suite, execution, import, batch and failure-inspection state and
@@ -44,11 +56,21 @@ export function useTestSuite({
   const [explainingFailure, setExplainingFailure] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
   // Generation depth + runner pacing, owned here so every generation/run path
-  // (single, demo, batch) uses the same settings. Values are sent verbatim;
-  // the server clamps concurrency to [1, 5] and delayMs to [0, 5000].
-  const [depth, setDepth] = useState('auto');
+  // (single, demo, batch) uses the same settings. Only non-secret `depth` is
+  // persisted locally; concurrency and delayMs always reset to safe defaults.
+  const [depth, setDepth] = useState(loadSavedDepth);
   const [concurrency, setConcurrency] = useState(1);
   const [delayMs, setDelayMs] = useState(0);
+
+  useEffect(() => {
+    try {
+      if (VALID_DEPTHS.includes(depth)) {
+        localStorage.setItem(DEPTH_STORAGE_KEY, depth);
+      }
+    } catch {
+      // Ignore storage errors (private browsing / quota).
+    }
+  }, [depth]);
   // Live streamed progress ({ mode: 'generation' | 'execution', ... }) driving
   // LiveProgressBanner; null when idle.
   const [progress, setProgress] = useState(null);
