@@ -29,6 +29,7 @@ export default function ApiKeyModal({
   const [verifying, setVerifying] = useState(false);
   const [verifyResult, setVerifyResult] = useState(null); // { valid: boolean, message?: string, error?: string, durationMs?: number }
   const [validationError, setValidationError] = useState(null);
+  const isMac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform || navigator.userAgent || '');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -73,7 +74,6 @@ export default function ApiKeyModal({
   };
 
   const handleSave = () => {
-    // P0 Validation: prevent saving empty or malformed custom keys
     if (!useServerKey) {
       const trimmed = customKey.trim();
       if (!trimmed) {
@@ -108,66 +108,24 @@ export default function ApiKeyModal({
   };
 
   return (
-    <div
-      onClick={onClose}
-      style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        width: '100vw',
-        height: '100vh',
-        backgroundColor: 'var(--overlay)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 1100,
-        padding: '1.5rem'
-      }}
-    >
+    <div onClick={onClose} className="modal-backdrop modal-backdrop-high">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="apiKeyModalTitle"
         aria-describedby="apiKeyModalDescription"
         onClick={(e) => e.stopPropagation()}
-        style={{
-          background: 'var(--bg-card)',
-          border: '1px solid var(--border-active)',
-          borderRadius: 'var(--radius-lg)',
-          width: '100%',
-          maxWidth: '560px',
-          boxShadow: '0 12px 32px rgba(0,0,0,0.32)',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden'
-        }}
+        className="modal-dialog modal-dialog-narrow"
       >
         {/* Header */}
-        <div style={{
-          padding: '1.25rem 1.5rem',
-          borderBottom: '1px solid var(--border-subtle)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          background: 'var(--accent-surface)'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-            <div style={{
-              width: '32px',
-              height: '32px',
-              borderRadius: 'var(--radius-sm)',
-              background: 'var(--accent-surface)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}>
-              <Key size={18} color="var(--accent-cyan)" />
+        <div className="modal-header modal-header-accent">
+          <div className="modal-header-lead">
+            <div className="modal-icon-box modal-icon-box-accent">
+              <Key size={18} className="inline-icon-ember" aria-hidden="true" />
             </div>
             <div>
-              <h3 id="apiKeyModalTitle" style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-main)' }}>
-                AI settings
-              </h3>
-              <p id="apiKeyModalDescription" style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+              <h3 id="apiKeyModalTitle" className="modal-title">AI settings</h3>
+              <p id="apiKeyModalDescription" className="modal-subtitle">
                 Switch between server defaults and your own Google AI Studio credentials
               </p>
             </div>
@@ -177,41 +135,20 @@ export default function ApiKeyModal({
             type="button"
             onClick={onClose}
             aria-label="Close API key settings dialog"
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: 'var(--text-muted)',
-              cursor: 'pointer',
-              padding: '4px',
-              display: 'flex',
-              alignItems: 'center'
-            }}
+            className="modal-close-btn"
           >
-            <X size={20} />
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
 
         {/* Content Body */}
-        <div style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-
+        <div className="modal-body">
           {/* Key Mode Selection (Server Key vs BYOK) */}
-          <div className="form-group">
-            <label className="form-label" style={{ fontWeight: 600, color: 'var(--text-main)' }}>
-              API Key Source
-            </label>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', marginTop: '0.3rem' }}>
+          <div className="form-group form-group-flush">
+            <label className="form-label form-label-strong">API Key Source</label>
+            <div className="key-mode-list">
               {/* Option 1: Default Server Key */}
-              <label style={{
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: '0.65rem',
-                padding: '0.75rem 1rem',
-                borderRadius: 'var(--radius-sm)',
-                border: '1px solid',
-                borderColor: useServerKey ? 'var(--accent-cyan)' : 'var(--border-subtle)',
-                background: useServerKey ? 'var(--accent-surface)' : 'var(--bg-surface)',
-                cursor: 'pointer'
-              }}>
+              <label className={`key-mode-option ${useServerKey ? 'key-mode-option-active' : ''}`}>
                 <input
                   type="radio"
                   name="keyMode"
@@ -221,40 +158,23 @@ export default function ApiKeyModal({
                     setVerifyResult(null);
                     setValidationError(null);
                   }}
-                  style={{ marginTop: '3px' }}
+                  className="key-mode-radio"
                 />
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <div className="key-mode-content">
+                  <div className="key-mode-title">
                     <span>Server key</span>
-                    <span style={{
-                      fontSize: '0.75rem',
-                      background: health?.aiConfigured ? 'var(--bg-pass)' : 'rgba(245, 158, 11, 0.15)',
-                      color: health?.aiConfigured ? 'var(--color-pass)' : 'var(--color-warn)',
-                      padding: '0.1rem 0.45rem',
-                      borderRadius: 'var(--radius-sm)',
-                      fontWeight: 500
-                    }}>
+                    <span className={`key-mode-badge ${health?.aiConfigured ? 'key-mode-badge-ok' : 'key-mode-badge-demo'}`}>
                       {health?.aiConfigured ? 'Configured on server' : 'Offline demo mode'}
                     </span>
                   </div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
+                  <div className="key-mode-desc">
                     Uses the key configured for this workspace.
                   </div>
                 </div>
               </label>
 
               {/* Option 2: Custom BYOK Key */}
-              <label style={{
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: '0.65rem',
-                padding: '0.75rem 1rem',
-                borderRadius: 'var(--radius-sm)',
-                border: '1px solid',
-                borderColor: !useServerKey ? 'var(--accent-cyan)' : 'var(--border-subtle)',
-                background: !useServerKey ? 'var(--accent-surface)' : 'var(--bg-surface)',
-                cursor: 'pointer'
-              }}>
+              <label className={`key-mode-option ${!useServerKey ? 'key-mode-option-active' : ''}`}>
                 <input
                   type="radio"
                   name="keyMode"
@@ -264,13 +184,11 @@ export default function ApiKeyModal({
                     setVerifyResult(null);
                     setValidationError(null);
                   }}
-                  style={{ marginTop: '3px' }}
+                  className="key-mode-radio"
                 />
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-main)' }}>
-                    Your own API key
-                  </div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
+                <div className="key-mode-content">
+                  <div className="key-mode-title">Your own API key</div>
+                  <div className="key-mode-desc">
                     Stored only in this browser session and never saved on the server.
                   </div>
                 </div>
@@ -280,19 +198,18 @@ export default function ApiKeyModal({
 
           {/* Custom API Key Input (if custom key selected) */}
           {!useServerKey && (
-            <div className="form-group" style={{ background: 'var(--bg-surface)', padding: '1rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <label className="form-label" style={{ marginBottom: 0 }}>Enter Gemini API Key</label>
+            <div className="form-group form-group-flush byok-panel">
+              <div className="byok-head">
+                <div className="byok-head-left">
+                  <label className="form-label form-label-flush">Enter Gemini API Key</label>
                   {customKey && (
                     <button
                       type="button"
                       onClick={handleClearKey}
-                      className="btn btn-secondary btn-sm"
-                      style={{ padding: '0.1rem 0.4rem', fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
+                      className="btn btn-secondary btn-sm byok-clear-btn"
                       title="Clear stored custom key"
                     >
-                      <Trash2 size={11} />
+                      <Trash2 size={11} aria-hidden="true" />
                       <span>Clear</span>
                     </button>
                   )}
@@ -301,17 +218,16 @@ export default function ApiKeyModal({
                   href="https://aistudio.google.com/app/apikey"
                   target="_blank"
                   rel="noreferrer"
-                  style={{ fontSize: '0.75rem', color: 'var(--accent-cyan)', display: 'flex', alignItems: 'center', gap: '0.25rem', textDecoration: 'none' }}
+                  className="byok-get-key"
                 >
                   <span>Get a free key</span>
-                  <ExternalLink size={12} />
+                  <ExternalLink size={12} aria-hidden="true" />
                 </a>
               </div>
-              <div style={{ position: 'relative' }}>
+              <div className="byok-input-wrap">
                 <input
                   type={showKey ? 'text' : 'password'}
-                  className="form-input"
-                  style={{ width: '100%', paddingRight: '2.5rem', fontFamily: 'var(--font-mono)' }}
+                  className="form-input byok-input"
                   placeholder="AIzaSy..."
                   value={customKey}
                   onKeyDown={handleFormKeyDown}
@@ -325,25 +241,14 @@ export default function ApiKeyModal({
                 <button
                   type="button"
                   onClick={() => setShowKey(!showKey)}
-                  aria-label={showKey ? "Hide API key" : "Show API key"}
-                  style={{
-                    position: 'absolute',
-                    right: '10px',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    background: 'transparent',
-                    border: 'none',
-                    color: 'var(--text-muted)',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center'
-                  }}
+                  aria-label={showKey ? 'Hide API key' : 'Show API key'}
+                  className="byok-toggle-btn"
                 >
-                  {showKey ? <EyeOff size={16} /> : <Eye size={16} />}
+                  {showKey ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
                 </button>
               </div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', marginTop: '0.45rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                <ShieldCheck size={13} color="var(--color-pass)" />
+              <div className="byok-security-note">
+                <ShieldCheck size={13} className="inline-icon-pass" aria-hidden="true" />
                 <span>Memory-only session storage. Never stored on server disk or committed to Git.</span>
               </div>
             </div>
@@ -351,27 +256,15 @@ export default function ApiKeyModal({
 
           {/* Validation Error Banner */}
           {validationError && (
-            <div style={{
-              background: 'var(--bg-fail)',
-              border: '1px solid var(--border-fail)',
-              borderRadius: 'var(--radius-sm)',
-              padding: '0.65rem 0.85rem',
-              fontSize: '0.8rem',
-              color: 'var(--color-fail)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem'
-            }}>
-              <AlertCircle size={15} />
+            <div className="inline-alert" role="alert">
+              <AlertCircle size={15} aria-hidden="true" />
               <span>{validationError}</span>
             </div>
           )}
 
           {/* Model Selection Dropdown */}
-          <div className="form-group">
-            <label className="form-label" style={{ fontWeight: 600, color: 'var(--text-main)' }}>
-              Model
-            </label>
+          <div className="form-group form-group-flush">
+            <label className="form-label form-label-strong">Model</label>
             <select
               className="form-select"
               value={AVAILABLE_MODELS.some(m => m.id === selectedModel) ? selectedModel : 'custom'}
@@ -389,8 +282,7 @@ export default function ApiKeyModal({
             {selectedModel === 'custom' && (
               <input
                 type="text"
-                className="form-input"
-                style={{ marginTop: '0.5rem', fontFamily: 'var(--font-mono)', fontSize: '0.82rem' }}
+                className="form-input custom-model-input"
                 placeholder="e.g. gemma-4-26b-a4b-it, gemini-3.8-flash, gemini-2.5-flash"
                 value={customModelId}
                 onKeyDown={handleFormKeyDown}
@@ -402,25 +294,19 @@ export default function ApiKeyModal({
 
           {/* Verification Result Feedback */}
           {verifyResult && (
-            <div style={{
-              background: verifyResult.valid ? 'var(--bg-pass)' : 'var(--bg-fail)',
-              border: `1px solid ${verifyResult.valid ? 'var(--border-pass)' : 'var(--border-fail)'}`,
-              borderRadius: 'var(--radius-sm)',
-              padding: '0.65rem 0.85rem',
-              fontSize: '0.8rem',
-              color: verifyResult.valid ? 'var(--color-pass)' : 'var(--color-fail)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '0.5rem'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                {verifyResult.valid ? <Check size={16} /> : <AlertCircle size={16} />}
+            <div
+              className={`inline-alert inline-alert-between ${verifyResult.valid ? 'inline-alert-pass' : ''}`}
+              role="status"
+            >
+              <div className="inline-alert-content">
+                {verifyResult.valid
+                  ? <Check size={16} aria-hidden="true" />
+                  : <AlertCircle size={16} aria-hidden="true" />}
                 <span>{verifyResult.valid ? verifyResult.message : verifyResult.error}</span>
               </div>
               {verifyResult.valid && verifyResult.durationMs && (
-                <span style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', opacity: 0.9 }}>
-                  ⚡ {verifyResult.durationMs}ms
+                <span className="inline-alert-metric">
+                  {verifyResult.durationMs}ms
                 </span>
               )}
             </div>
@@ -428,14 +314,7 @@ export default function ApiKeyModal({
         </div>
 
         {/* Modal Footer */}
-        <div style={{
-          padding: '1rem 1.5rem',
-          borderTop: '1px solid var(--border-subtle)',
-          background: 'var(--bg-surface)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between'
-        }}>
+        <div className="modal-footer">
           <button
             type="button"
             onClick={handleTestConnection}
@@ -443,18 +322,16 @@ export default function ApiKeyModal({
             className="btn btn-secondary btn-sm"
           >
             {verifying ? (
-              <>
-                <span>Testing key…</span>
-              </>
+              <span>Testing key…</span>
             ) : (
               <>
-                <Cpu size={14} color="var(--accent-cyan)" />
+                <Cpu size={14} className="inline-icon-ember" aria-hidden="true" />
                 <span>Test Connection</span>
               </>
             )}
           </button>
 
-          <div style={{ display: 'flex', gap: '0.6rem' }}>
+          <div className="modal-footer-actions">
             <button type="button" onClick={onClose} className="btn btn-secondary btn-sm">
               Cancel
             </button>
@@ -462,18 +339,10 @@ export default function ApiKeyModal({
               type="button"
               onClick={handleSave}
               className="btn btn-primary btn-sm"
-              title="Save settings (Ctrl+Enter / ⌘+Enter)"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+              title={`Save settings (${isMac ? '⌘+Enter' : 'Ctrl+Enter'})`}
             >
               <span>Save Settings</span>
-              <kbd style={{
-                fontSize: '0.65rem',
-                fontFamily: 'var(--font-mono)',
-                padding: '1px 4px',
-                background: 'rgba(255, 255, 255, 0.15)',
-                borderRadius: 'var(--radius-sm)',
-                border: '1px solid rgba(255, 255, 255, 0.2)'
-              }}>⌘↵</kbd>
+              <kbd className="kbd-on-primary">{isMac ? '⌘↵' : 'Ctrl+Enter'}</kbd>
             </button>
           </div>
         </div>

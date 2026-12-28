@@ -34,20 +34,15 @@ export default function BatchResultsView({ entries = [], running = false, onOpen
         <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Preparing the batch…</p>
       ) : (
         <>
-          <div role="tablist" aria-label="Batch endpoints" className="openapi-batch-controls">
+          <div role="tablist" aria-label="Batch endpoints" className="openapi-batch-controls segment-tablist">
             {entries.map((entry, index) => (
               <button
                 key={entry.index ?? index}
                 type="button"
                 role="tab"
                 aria-selected={index === active}
-                className="btn btn-sm"
+                className="btn btn-sm segment-tab"
                 onClick={() => setActive(index)}
-                style={{
-                  background: index === active ? 'var(--accent-cyan)' : 'var(--bg-card)',
-                  color: index === active ? '#000' : 'var(--text-muted)',
-                  border: '1px solid var(--border-subtle)'
-                }}
               >
                 {entry.index + 1}. {entry.label} · {statusLabel(entry)}
               </button>

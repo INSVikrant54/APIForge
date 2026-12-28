@@ -10,7 +10,9 @@ import {
   Download,
   Loader2,
   ChevronDown,
-  ChevronRight
+  ChevronRight,
+  Info,
+  RotateCcw
 } from 'lucide-react';
 import TestCaseCard from './TestCaseCard.jsx';
 
@@ -100,6 +102,13 @@ export default function TestSuitePanel({
   }
 
   const visibleReviewTests = filteredTests.filter(t => t.requiresReview && !t.confirmed);
+  const failedTestIds = tests
+    .filter(test => {
+      if (test.requiresReview && !test.confirmed) return false;
+      const testResult = results?.find(result => result.id === test.id);
+      return testResult?.status === 'FAIL' || testResult?.status === 'ERROR';
+    })
+    .map(test => test.id);
 
   const toggleCategory = (category) => {
     setCollapsedCategories(prev =>
@@ -138,6 +147,20 @@ export default function TestSuitePanel({
           </button>
         )}
       </div>
+
+      {testSuite.warning && (
+        <div className="suite-notice suite-notice-warn" role="status">
+          <AlertTriangle size={15} aria-hidden="true" />
+          <span>{testSuite.warning}</span>
+        </div>
+      )}
+
+      {testSuite.coverageNote && (
+        <div className="suite-notice" role="note">
+          <Info size={15} aria-hidden="true" />
+          <span>{testSuite.coverageNote}</span>
+        </div>
+      )}
 
       {summary && (
         <div className="suite-stats">
@@ -180,6 +203,18 @@ export default function TestSuitePanel({
           <button type="button" onClick={() => setExpandAll(value => !value)} className="btn btn-secondary btn-sm">
             <span>{expandAll ? 'Collapse details' : 'Expand details'}</span>
           </button>
+          {failedTestIds.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onRunSelected({ testIds: failedTestIds })}
+              disabled={running}
+              className="btn btn-secondary btn-sm"
+              title="Re-run only tests that failed or could not run"
+            >
+              <RotateCcw size={13} aria-hidden="true" />
+              <span>Run failed only ({failedTestIds.length})</span>
+            </button>
+          )}
         </div>
 
         <button

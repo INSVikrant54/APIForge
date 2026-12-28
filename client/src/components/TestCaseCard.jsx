@@ -103,7 +103,7 @@ function TestCaseCard({
         <div className="test-actions" onClick={(event) => event.stopPropagation()}>
           {isRunning && (
             <span className="status-badge status-running">
-              <span className="pulse-dot" style={{ background: 'var(--accent-cyan)' }} />
+              <span className="pulse-dot pulse-dot-ember" />
               Running
             </span>
           )}
