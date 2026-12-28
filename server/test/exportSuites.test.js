@@ -63,7 +63,8 @@ function makeRichSuite() {
             { target: 'body.items', operator: 'type', value: 'array' },
             { target: 'body.count', operator: 'greaterThan', value: 0 },
             { target: 'body.latency', operator: 'lessThan', value: 500 },
-            { target: 'body.message', operator: 'contains', value: 'ok "quoted"' }
+            { target: 'body.message', operator: 'contains', value: 'ok "quoted"' },
+            { target: 'body["user-name"]', operator: 'equals', value: 'alice' }
           ]
         }
       },
@@ -207,6 +208,7 @@ describe('Pytest exporter', () => {
     // Real deterministic assertions emitted
     assert.ok(code.includes('def get_value_by_path('));
     assert.ok(code.includes('def get_value_type('));
+    assert.ok(code.includes('_target_1 = json.loads(r"""'));
     assert.ok(code.includes('== _expected_'));
     assert.ok(code.includes('!= _expected_'));
     assert.ok(code.includes('is not None'));
@@ -214,6 +216,11 @@ describe('Pytest exporter', () => {
     assert.ok(code.includes('get_value_type('));
     assert.ok(code.includes('and not isinstance('));
     assert.ok(code.includes('in _actual_'));
+    // Guard Python <3.12 compatibility: no backslashes inside f-string {...} expressions
+    const fStringExprs = [...code.matchAll(/f"[^"]*"/g)].flatMap((m) => [...m[0].matchAll(/\{([^}]*)\}/g)].map((e) => e[1]));
+    for (const expr of fStringExprs) {
+      assert.equal(expr.includes('\\'), false, `Backslash inside Python f-string expression: {${expr}}`);
+    }
 
     // Literal secrets stripped, templated auth retained
     for (const secret of ['super-secret-jwt', 'sid=abc123', 'sid=xyz', 'raw-key-1', 'Basic abc', 'raw-token', 'raw-access', 'raw-key-2', 'raw-gemini']) {

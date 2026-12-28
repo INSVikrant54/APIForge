@@ -66,62 +66,71 @@ function formatStatusAssertion(statusCodes) {
 function formatDeclarativeAssertion(assertion, assertionIndex) {
   const target = assertion?.target || assertion?.path || 'body';
   const operator = assertion?.operator || 'equals';
+  const targetVar = `_target_${assertionIndex}`;
   const actualVar = `_actual_${assertionIndex}`;
   const expectedVar = `_expected_${assertionIndex}`;
-  const targetExpr = `get_value_by_path(context, ${JSON.stringify(target)})`;
+  const targetLiteral = toPythonValue(target);
+  const targetExpr = `get_value_by_path(context, ${targetVar})`;
   const expectedExpr = toPythonValue(assertion?.value ?? null);
-  const safeTargetLabel = JSON.stringify(target);
 
   switch (operator) {
     case 'equals':
     case 'eq':
       return [
+        `${targetVar} = ${targetLiteral}`,
         `${actualVar} = ${targetExpr}`,
         `${expectedVar} = ${expectedExpr}`,
-        `assert ${actualVar} == ${expectedVar}, f"Expected {${safeTargetLabel}} to equal {${expectedVar}!r}, got {${actualVar}!r}"`
+        `assert ${actualVar} == ${expectedVar}, f"Expected {${targetVar}} to equal {${expectedVar}!r}, got {${actualVar}!r}"`
       ];
     case 'notEquals':
     case 'neq':
       return [
+        `${targetVar} = ${targetLiteral}`,
         `${actualVar} = ${targetExpr}`,
         `${expectedVar} = ${expectedExpr}`,
-        `assert ${actualVar} != ${expectedVar}, f"Expected {${safeTargetLabel}} to not equal {${expectedVar}!r}"`
+        `assert ${actualVar} != ${expectedVar}, f"Expected {${targetVar}} to not equal {${expectedVar}!r}"`
       ];
     case 'exists':
       return [
+        `${targetVar} = ${targetLiteral}`,
         `${actualVar} = ${targetExpr}`,
-        `assert ${actualVar} is not None, f"Expected field {${safeTargetLabel}} to exist in response"`
+        `assert ${actualVar} is not None, f"Expected field {${targetVar}} to exist in response"`
       ];
     case 'notExists':
       return [
+        `${targetVar} = ${targetLiteral}`,
         `${actualVar} = ${targetExpr}`,
-        `assert ${actualVar} is None, f"Expected field {${safeTargetLabel}} to NOT exist in response"`
+        `assert ${actualVar} is None, f"Expected field {${targetVar}} to NOT exist in response"`
       ];
     case 'type':
       return [
+        `${targetVar} = ${targetLiteral}`,
         `${actualVar} = get_value_type(${targetExpr})`,
         `${expectedVar} = ${expectedExpr}`,
-        `assert ${actualVar} == ${expectedVar}, f"Expected {${safeTargetLabel}} to be of type {${expectedVar}!r}, got {${actualVar}!r}"`
+        `assert ${actualVar} == ${expectedVar}, f"Expected {${targetVar}} to be of type {${expectedVar}!r}, got {${actualVar}!r}"`
       ];
     case 'greaterThan':
     case 'gt':
       return [
+        `${targetVar} = ${targetLiteral}`,
         `${actualVar} = ${targetExpr}`,
         `${expectedVar} = ${expectedExpr}`,
-        `assert isinstance(${actualVar}, (int, float)) and not isinstance(${actualVar}, bool) and ${actualVar} > ${expectedVar}, f"Expected {${safeTargetLabel}} ({${actualVar}!r}) > {${expectedVar}!r}"`
+        `assert isinstance(${actualVar}, (int, float)) and not isinstance(${actualVar}, bool) and ${actualVar} > ${expectedVar}, f"Expected {${targetVar}} ({${actualVar}!r}) > {${expectedVar}!r}"`
       ];
     case 'lessThan':
     case 'lt':
       return [
+        `${targetVar} = ${targetLiteral}`,
         `${actualVar} = ${targetExpr}`,
         `${expectedVar} = ${expectedExpr}`,
-        `assert isinstance(${actualVar}, (int, float)) and not isinstance(${actualVar}, bool) and ${actualVar} < ${expectedVar}, f"Expected {${safeTargetLabel}} ({${actualVar}!r}) < {${expectedVar}!r}"`
+        `assert isinstance(${actualVar}, (int, float)) and not isinstance(${actualVar}, bool) and ${actualVar} < ${expectedVar}, f"Expected {${targetVar}} ({${actualVar}!r}) < {${expectedVar}!r}"`
       ];
     case 'contains':
       return [
+        `${targetVar} = ${targetLiteral}`,
         `${actualVar} = ${targetExpr}`,
         `${expectedVar} = ${expectedExpr}`,
-        `assert isinstance(${actualVar}, (str, list)) and (${expectedVar} in ${actualVar}), f"Expected {${safeTargetLabel}} to contain {${expectedVar}!r}"`
+        `assert isinstance(${actualVar}, (str, list)) and (${expectedVar} in ${actualVar}), f"Expected {${targetVar}} to contain {${expectedVar}!r}"`
       ];
     default:
       return [`assert False, ${JSON.stringify(`Unknown assertion operator '${operator}'`)}`];
