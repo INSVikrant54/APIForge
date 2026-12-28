@@ -142,7 +142,8 @@ export async function runTestSuite({
         headers: reqConfig.headers || {},
         body: reqConfig.body,
         timeoutMs: boundedTimeoutMs,
-        localPort
+        localPort,
+        signal
       });
 
       let resultEntry;

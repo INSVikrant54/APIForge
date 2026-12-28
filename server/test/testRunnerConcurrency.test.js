@@ -121,4 +121,54 @@ describe('runTestSuite - concurrency, pacing, progress & abort', () => {
     assert.equal(report.summary.cancelled, 2);
     assert.ok(events.some((e) => e.type === 'cancelled'));
   });
+
+  it('propagates AbortSignal into execute so slow in-flight requests abort immediately', async () => {
+    const controller = new AbortController();
+    let receivedSignal = null;
+    const start = performance.now();
+
+    const execute = async ({ signal }) => {
+      receivedSignal = signal;
+      return new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          resolve({
+            success: true,
+            isExecutionError: false,
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            body: {},
+            durationMs: 5000,
+            curl: 'curl slow'
+          });
+        }, 5000);
+        signal?.addEventListener('abort', () => {
+          clearTimeout(timer);
+          resolve({
+            success: false,
+            isExecutionError: true,
+            error: 'Request cancelled',
+            status: 0,
+            durationMs: 50,
+            curl: 'curl slow'
+          });
+        }, { once: true });
+      });
+    };
+
+    setTimeout(() => controller.abort(), 50);
+    const report = await runTestSuite({
+      tests: [makeTest(1), makeTest(2)],
+      concurrency: 1,
+      signal: controller.signal,
+      execute
+    });
+
+    const elapsed = performance.now() - start;
+    assert.equal(receivedSignal, controller.signal);
+    assert.ok(elapsed < 1500, `Expected immediate cancellation, got ${elapsed}ms`);
+    assert.equal(report.summary.errors, 1);
+    assert.equal(report.summary.cancelled, 1);
+    assert.match(report.results[0].error, /cancelled/i);
+  });
 });

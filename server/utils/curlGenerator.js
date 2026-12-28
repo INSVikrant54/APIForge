@@ -1,30 +1,36 @@
+import { isSensitiveHeader } from './redactHeaders.js';
+
 /**
- * Generates copy-pasteable, reproducible cURL command for a test request
- * Automatically redacts sensitive headers (Authorization, Cookie, etc.)
+ * Quotes a value safely for POSIX shells using single quotes.
+ * Prevents expansion of $(), backticks, variables, and history (!).
  */
+export function shellQuote(value) {
+  return `'${String(value).replace(/'/g, "'\\''")}'`;
+}
 
-const SENSITIVE_HEADERS = ['authorization', 'cookie', 'x-api-key', 'set-cookie'];
-
+/**
+ * Generates copy-pasteable, reproducible cURL command for a test request.
+ * Automatically redacts sensitive headers (Authorization, Cookie, API keys, etc.)
+ * and escapes all values using POSIX single-quote escaping.
+ */
 export function generateCurlCommand(method, url, headers = {}, body = null) {
-  const parts = ['curl -X', method.toUpperCase(), `"${url}"`];
+  const normalizedMethod = String(method || 'GET').toUpperCase();
+  const parts = ['curl -X', shellQuote(normalizedMethod), shellQuote(url)];
 
   // Headers
   if (headers && typeof headers === 'object') {
     Object.entries(headers).forEach(([key, value]) => {
-      const lowerKey = key.toLowerCase();
-      const displayVal = SENSITIVE_HEADERS.includes(lowerKey)
+      const displayVal = isSensitiveHeader(key)
         ? 'REDACTED_FOR_SECURITY'
         : value;
-      parts.push(`-H "${key}: ${displayVal}"`);
+      parts.push(`-H ${shellQuote(`${key}: ${displayVal}`)}`);
     });
   }
 
   // Request Body
-  if (body !== null && body !== undefined && ['POST', 'PUT', 'PATCH'].includes(method.toUpperCase())) {
+  if (body !== null && body !== undefined && ['POST', 'PUT', 'PATCH'].includes(normalizedMethod)) {
     const jsonStr = typeof body === 'string' ? body : JSON.stringify(body);
-    // Escape double quotes for shell compatibility
-    const escaped = jsonStr.replace(/"/g, '\\"');
-    parts.push(`-d "${escaped}"`);
+    parts.push(`-d ${shellQuote(jsonStr)}`);
   }
 
   return parts.join(' ');

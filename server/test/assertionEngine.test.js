@@ -57,6 +57,42 @@ describe('getValueByPath', () => {
     assert.equal(getValueByPath(null, 'body.id'), undefined);
     assert.equal(getValueByPath(undefined, 'body.id'), undefined);
   });
+
+  it('blocks prototype traversal keys and inherited properties while allowing null-prototype objects', () => {
+    const data = {
+      body: {
+        name: 'safe'
+      }
+    };
+
+    assert.equal(getValueByPath(data, '__proto__'), undefined);
+    assert.equal(getValueByPath(data, 'body.__proto__'), undefined);
+    assert.equal(getValueByPath(data, 'body.__proto__.polluted'), undefined);
+    assert.equal(getValueByPath(data, 'body[__proto__].polluted'), undefined);
+    assert.equal(getValueByPath(data, 'constructor'), undefined);
+    assert.equal(getValueByPath(data, 'body.constructor.prototype'), undefined);
+    assert.equal(getValueByPath(data, 'prototype'), undefined);
+    assert.equal(getValueByPath(data, 'body.toString'), undefined);
+    assert.equal(getValueByPath(data, 'body.hasOwnProperty'), undefined);
+    assert.equal(getValueByPath(data, 'body.valueOf'), undefined);
+
+    const nullProto = Object.create(null);
+    nullProto.id = 7;
+    assert.equal(getValueByPath({ body: nullProto }, 'body.id'), 7);
+
+    const evalRes = evaluateTestAssertions(
+      { status: 200, headers: {}, body: { ok: true } },
+      {
+        assertions: [
+          { target: 'body.constructor.prototype', operator: 'exists' },
+          { target: 'body.__proto__', operator: 'notExists' }
+        ]
+      }
+    );
+    assert.equal(evalRes.passed, false);
+    assert.equal(evalRes.assertions[0].passed, false);
+    assert.equal(evalRes.assertions[1].passed, true);
+  });
 });
 
 describe('evaluateTestAssertions - status code checks', () => {

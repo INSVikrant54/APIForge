@@ -163,13 +163,140 @@ ${categoryLines}
 }`;
 }
 
+export const DEFAULT_MAX_OUTPUT_TOKENS = 8192;
+export const MAX_RETRY_AFTER_MS = 10_000;
+
 function createAbortError() {
   const err = new Error('Test plan generation cancelled');
   err.name = 'AbortError';
   return err;
 }
 
+function abortableSleep(ms, signal) {
+  if (ms <= 0 || signal?.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function extractHeaderValue(headers, nameLower) {
+  if (!headers) return null;
+  if (typeof headers.get === 'function') {
+    const val = headers.get(nameLower);
+    return val !== undefined ? val : null;
+  }
+  if (typeof headers === 'object') {
+    for (const [k, v] of Object.entries(headers)) {
+      if (k.toLowerCase() === nameLower) return v;
+    }
+  }
+  return null;
+}
+
+function parseRetryDelayValue(raw) {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) && raw >= 0 ? Math.round(raw * 1000) : null;
+  }
+  const str = String(raw).trim();
+  if (!str) return null;
+
+  // Seconds format: "5" or "2.5" or Gemini RetryInfo "5s" / "1.2s"
+  const secMatch = str.match(/^(\d+(?:\.\d+)?)s?$/i);
+  if (secMatch) {
+    const secs = Number(secMatch[1]);
+    return Number.isFinite(secs) && secs >= 0 ? Math.round(secs * 1000) : null;
+  }
+
+  // HTTP-date format
+  const parsedDate = Date.parse(str);
+  if (!Number.isNaN(parsedDate)) {
+    return Math.max(0, parsedDate - Date.now());
+  }
+  return null;
+}
+
+/**
+ * Extracts Retry-After delay in milliseconds from an API error, or null if absent.
+ */
+export function parseRetryAfterMs(err) {
+  if (!err) return null;
+  if (typeof err.retryAfterMs === 'number' && Number.isFinite(err.retryAfterMs) && err.retryAfterMs >= 0) {
+    return Math.round(err.retryAfterMs);
+  }
+  const direct = parseRetryDelayValue(err.retryAfter);
+  if (direct !== null) return direct;
+
+  const headerVal =
+    extractHeaderValue(err.response?.headers, 'retry-after') ??
+    extractHeaderValue(err.headers, 'retry-after');
+  const fromHeader = parseRetryDelayValue(headerVal);
+  if (fromHeader !== null) return fromHeader;
+
+  const msg = String(err.message || '');
+  const jsonDelayMatch = msg.match(/"retryDelay"\s*:\s*"([^"]+)"/);
+  if (jsonDelayMatch) {
+    const fromJson = parseRetryDelayValue(jsonDelayMatch[1]);
+    if (fromJson !== null) return fromJson;
+  }
+  return null;
+}
+
+/**
+ * Detects HTTP 429 / RESOURCE_EXHAUSTED quota or rate-limit errors.
+ */
+export function isRateLimitError(err) {
+  if (!err) return false;
+  if (Number(err.status) === 429 || Number(err.code) === 429 || Number(err.response?.status) === 429) {
+    return true;
+  }
+  if (err.status === 'RESOURCE_EXHAUSTED' || err.code === 'RESOURCE_EXHAUSTED') {
+    return true;
+  }
+  const msg = String(err.message || '');
+  if (/\b429\b/.test(msg) || msg.includes('RESOURCE_EXHAUSTED')) {
+    return true;
+  }
+  try {
+    const parsed = JSON.parse(msg);
+    if (Number(parsed?.error?.code) === 429 || parsed?.error?.status === 'RESOURCE_EXHAUSTED') {
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
+function createQuotaError(err, retryAfterMs) {
+  const retryHint = retryAfterMs !== null
+    ? ` Retry after ${Math.max(1, Math.ceil(retryAfterMs / 1000))}s.`
+    : '';
+  let detail = '';
+  try {
+    const parsed = JSON.parse(String(err?.message || ''));
+    if (parsed?.error?.message) detail = ` (${parsed.error.message})`;
+  } catch (_) {}
+
+  const quotaErr = new Error(
+    `Gemini API rate limit or quota exceeded (429 / RESOURCE_EXHAUSTED).${retryHint} Please wait before retrying or check your API quota.${detail}`
+  );
+  quotaErr.status = 429;
+  quotaErr.code = 'RESOURCE_EXHAUSTED';
+  if (retryAfterMs !== null) {
+    quotaErr.retryAfterMs = retryAfterMs;
+  }
+  return quotaErr;
+}
+
 function isTransientError(err) {
+  if (isRateLimitError(err)) return false;
   const msg = String(err?.message || '');
   return (
     msg.includes('ECONNRESET') ||
@@ -243,7 +370,10 @@ export async function verifyApiKey(apiKey, testModel = null) {
   try {
     const res = await client.models.generateContent({
       model,
-      contents: 'Respond with valid JSON: {"status":"verified"}'
+      contents: 'Respond with valid JSON: {"status":"verified"}',
+      config: {
+        maxOutputTokens: 64
+      }
     });
     return {
       valid: true,
@@ -385,18 +515,29 @@ export async function generateTestPlan(apiConfig, options = {}) {
   }
 
   const callModel = generateContent
-    ? (prompt) => generateContent({ model: modelName, contents: prompt, signal })
+    ? (prompt) => generateContent({
+      model: modelName,
+      contents: prompt,
+      signal,
+      config: {
+        responseMimeType: 'application/json',
+        temperature: 0.1,
+        maxOutputTokens: DEFAULT_MAX_OUTPUT_TOKENS
+      }
+    })
     : (prompt) => client.models.generateContent({
       model: modelName,
       contents: prompt,
       config: {
         responseMimeType: 'application/json',
-        temperature: 0.1
+        temperature: 0.1,
+        maxOutputTokens: DEFAULT_MAX_OUTPUT_TOKENS
       }
     });
 
   async function executeWithRetry(prompt) {
     let lastError;
+    let retriedRateLimit = false;
     for (let attempt = 1; attempt <= 3; attempt++) {
       if (signal?.aborted) throw createAbortError();
       try {
@@ -404,15 +545,22 @@ export async function generateTestPlan(apiConfig, options = {}) {
       } catch (err) {
         if (err?.name === 'AbortError' || signal?.aborted) throw createAbortError();
         lastError = err;
+
+        if (isRateLimitError(err)) {
+          const retryAfterMs = parseRetryAfterMs(err);
+          if (!retriedRateLimit && retryAfterMs !== null && retryAfterMs <= MAX_RETRY_AFTER_MS) {
+            retriedRateLimit = true;
+            console.warn(`⚠️ Rate limit (429) hit. Honoring Retry-After (${retryAfterMs}ms) before single retry...`);
+            await abortableSleep(retryAfterMs, signal);
+            if (signal?.aborted) throw createAbortError();
+            continue;
+          }
+          throw createQuotaError(err, retryAfterMs);
+        }
+
         if (isTransientError(err) && attempt < 3) {
           console.warn(`⚠️ Transient network/model issue. Retrying Gemma 4 API (Attempt ${attempt + 1}/3)...`);
-          await new Promise((resolve) => {
-            const timer = setTimeout(resolve, attempt * 1000);
-            signal?.addEventListener('abort', () => {
-              clearTimeout(timer);
-              resolve();
-            }, { once: true });
-          });
+          await abortableSleep(attempt * 1000, signal);
           continue;
         }
         throw err;
@@ -576,7 +724,13 @@ export async function generateTestPlan(apiConfig, options = {}) {
       return result;
     }
 
-    throw new Error(`Gemma 4 test generation failed: ${err.message}`);
+    const wrappedErr = new Error(`Gemma 4 test generation failed: ${err.message}`);
+    if (err?.status === 429 || err?.code === 'RESOURCE_EXHAUSTED') {
+      wrappedErr.status = 429;
+      wrappedErr.code = 'RESOURCE_EXHAUSTED';
+      if (err.retryAfterMs !== undefined) wrappedErr.retryAfterMs = err.retryAfterMs;
+    }
+    throw wrappedErr;
   }
 }
 
@@ -630,7 +784,8 @@ Return strictly valid JSON with this format:
       contents: prompt,
       config: {
         responseMimeType: 'application/json',
-        temperature: 0.2
+        temperature: 0.2,
+        maxOutputTokens: 2048
       }
     });
 
