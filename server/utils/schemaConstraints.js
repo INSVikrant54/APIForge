@@ -30,13 +30,19 @@ function describe(node, name) {
   }
   if (node.minimum !== undefined) parts.push(`min ${short(node.minimum, 32)}`);
   if (node.maximum !== undefined) parts.push(`max ${short(node.maximum, 32)}`);
+  if (typeof node.exclusiveMinimum === 'number') parts.push(`> ${short(node.exclusiveMinimum, 32)}`);
+  if (typeof node.exclusiveMaximum === 'number') parts.push(`< ${short(node.exclusiveMaximum, 32)}`);
   if (node.minLength !== undefined) parts.push(`minLength ${short(node.minLength, 32)}`);
   if (node.maxLength !== undefined) parts.push(`maxLength ${short(node.maxLength, 32)}`);
   if (typeof node.pattern === 'string' && node.pattern.trim()) parts.push(`pattern ${short(node.pattern, 48)}`);
   if (typeof node.description === 'string' && node.description.trim()) parts.push(short(node.description, 48));
   if (!SENSITIVE_NAME.test(name)) {
+    if (node.const !== undefined) parts.push(`const ${short(node.const, 32)}`);
     if (node.default !== undefined) parts.push(`default ${short(node.default, 32)}`);
     if (node.example !== undefined) parts.push(`example ${short(node.example, 32)}`);
+    else if (Array.isArray(node.examples) && node.examples.length > 0) {
+      parts.push(`example ${short(node.examples[0], 32)}`);
+    }
   }
   return parts.join(', ');
 }

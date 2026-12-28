@@ -3,7 +3,7 @@
 > 🏆 **Hacktoberfest Track Winner — Best Use of Gemma 4**
 
 [![CI](https://github.com/INSVikrant54/APIForge/actions/workflows/ci.yml/badge.svg)](https://github.com/INSVikrant54/APIForge/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-2.1.0-blue.svg)](https://github.com/INSVikrant54/APIForge/releases)
+[![Version](https://img.shields.io/badge/version-2.2.0-blue.svg)](https://github.com/INSVikrant54/APIForge/releases)
 [![Live Demo](https://img.shields.io/badge/demo-live-success.svg)](https://apiforge-ofwf.onrender.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
@@ -186,12 +186,12 @@ APIForge is an interactive developer workbench, not an opaque black box:
 
 ## 📥 OpenAPI / Swagger Import
 
-APIForge can read an **OpenAPI 3.0.x** or **Swagger 2.0** contract supplied as JSON or YAML and turn its operations into test-plan-ready endpoint descriptors. This was the first Phase 1 capability to ship; named environments, variables, and authentication helpers followed in v1.7.0, Postman Collection v2.1 interoperability arrived in v1.8.0, bounded multi-endpoint batch runs in v1.9.0, and bounded schema-derived smart defaults in v2.0.0. Request chaining remains unimplemented.
+APIForge can read an **OpenAPI 3.0.x / 3.1.x** or **Swagger 2.0** contract supplied as JSON or YAML and turn its operations into test-plan-ready endpoint descriptors. This was the first Phase 1 capability to ship; named environments, variables, and authentication helpers followed in v1.7.0, Postman Collection v2.1 interoperability arrived in v1.8.0, bounded multi-endpoint batch runs in v1.9.0, and bounded schema-derived smart defaults in v2.0.0. Request chaining remains unimplemented.
 
 ### Supported scope
 
 - Paste a JSON or YAML document into the workspace (**Import OpenAPI** on the start screen) or choose a `.json`, `.yaml`, or `.yml` file.
-- `openapi: 3.0.x` and `swagger: "2.0"` documents are recognized; JSON is parsed first, with a safe YAML subset as the fallback. OpenAPI 3.1 and other versions are rejected with a clear error.
+- `openapi: 3.0.x`, `openapi: 3.1.x` (including `type` arrays such as `["string", "null"]`, `examples` arrays, `const`, and numeric `exclusiveMinimum`/`exclusiveMaximum`), and `swagger: "2.0"` documents are recognized; JSON is parsed first, with a safe YAML subset as the fallback. Other versions (for example `3.2.x` or `1.2`) are rejected with a clear error.
 - Only `GET`, `POST`, `PUT`, `PATCH`, and `DELETE` operations are extracted — the methods accepted by the test-plan schema. Other operations (for example `HEAD`, `OPTIONS`, or `TRACE`) are ignored.
 - Each endpoint carries `method`, `path`, `summary`, `description`, `operationId`, normalized `parameters`, a `requestBody` descriptor (`required`, `contentType`, `schema`, and a generated `example`), and a ready-to-run `request` (`method`, `path`, `headers`, `body`). Path-level and operation-level parameters are merged; examples honor `example` / `default` hints from the contract.
 - `expected.statusCodes` contains only **explicit 2xx responses** declared in the contract. Import pre-fills the request configuration; the model still proposes edge cases, and the deterministic runner still decides pass/fail. Declared 2xx codes are authoritative for `happy_path` cases. If no success code is declared — or the base URL is a template / non-HTTP(S) URL — `requiresReview` is set and the case is left for confirmation instead of inventing a `200`.

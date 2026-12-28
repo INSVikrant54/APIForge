@@ -1,9 +1,12 @@
 {
   "name": "apiforge-monorepo",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "APIForge — AI-Powered API Behavior Verification & Debugging Platform",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "bin": {
     "apiforge": "./cli/index.js"
   },

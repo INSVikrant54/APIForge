@@ -1,5 +1,5 @@
 # Build the client in an isolated stage.
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 WORKDIR /app
 
 COPY package*.json ./
@@ -12,7 +12,7 @@ COPY client ./client
 RUN npm run build
 
 # Runtime image contains only the server, its production dependencies, and built client.
-FROM node:20-alpine AS runtime
+FROM node:24-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 

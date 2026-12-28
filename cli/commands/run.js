@@ -24,7 +24,7 @@ Execute a suite and write a summary report to stdout (or --output).
 Options:
   --env <name>        Environment to use (default: suite's selected environment)
   --secret NAME[=V]   Runtime secret; bare NAME reads process.env[NAME]; repeatable
-  --format <format>   text | json | junit | sarif (default: text)
+  --format <format>   text | json | junit | sarif | summary (default: text)
   --output <file>     Write the report to a file instead of stdout
   --ci                Non-interactive mode; defaults --format to junit
   --timeout <ms>      Per-request timeout in milliseconds (default: 6000)

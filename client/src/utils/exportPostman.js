@@ -10,14 +10,36 @@ import { redactSecrets } from '../../../server/utils/environmentResolver.js';
 
 export const MAX_EXPORT_ITEMS = 50;
 const MAX_BODY_BYTES = 64 * 1024;
-const SENSITIVE_HEADERS = new Set(['x-gemini-api-key', 'authorization', 'cookie', 'set-cookie']);
+const SENSITIVE_HEADERS = new Set([
+  'authorization',
+  'cookie',
+  'set-cookie',
+  'x-api-key',
+  'proxy-authorization',
+  'x-auth-token',
+  'x-access-token',
+  'api-key',
+  'x-gemini-api-key'
+]);
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 /** Keep templated auth (e.g. "Bearer {{token}}"), drop anything that looks like a real credential. */
-function isSafeHeader(name, value) {
-  if (!SENSITIVE_HEADERS.has(name.toLowerCase())) return true;
+export function isSafeHeader(name, value) {
+  if (!SENSITIVE_HEADERS.has(String(name).toLowerCase())) return true;
   return /\{\{[^{}]+\}\}/.test(String(value ?? ''));
+}
+
+/** Return a shallow copy of headers with literal sensitive credentials stripped. */
+export function filterSafeHeaders(headers) {
+  if (!isRecord(headers)) return {};
+  const safe = {};
+  for (const [name, value] of Object.entries(headers)) {
+    if (isSafeHeader(name, value)) {
+      safe[name] = value;
+    }
+  }
+  return safe;
 }
 
 function safeBody(body) {

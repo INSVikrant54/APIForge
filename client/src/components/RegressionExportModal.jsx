@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Copy, Check, Download, FileCode } from 'lucide-react';
+import { X, Copy, Check, Download, FileCode, AlertTriangle } from 'lucide-react';
 import { generateJestSuite } from '../utils/exportJest.js';
 import { generatePytestSuite } from '../utils/exportPytest.js';
 import { generatePostmanCollection } from '../utils/exportPostman.js';
@@ -34,21 +34,23 @@ export default function RegressionExportModal({
   const safeResults = redactSecrets(results || [], secretValues);
 
   // Filter if failures only requested
-  const filteredSuite = failuresOnly
-    ? {
-        ...safeSuite,
-        tests: safeSuite.tests.filter(t => {
-          const res = safeResults.find(r => r.id === t.id);
-          return res?.status === 'FAIL';
-        })
-      }
-    : safeSuite;
+  const filteredTests = failuresOnly
+    ? safeSuite.tests.filter(t => {
+        const res = safeResults.find(r => r.id === t.id);
+        return res?.status === 'FAIL';
+      })
+    : safeSuite.tests;
 
-  const generatedCode = format === 'jest'
-    ? generateJestSuite(filteredSuite, safeResults)
-    : format === 'pytest'
-      ? generatePytestSuite(filteredSuite, safeResults)
-      : JSON.stringify(generatePostmanCollection(filteredSuite, safeResults, secretValues), null, 2);
+  const isEmptyExport = filteredTests.length === 0;
+  const filteredSuite = { ...safeSuite, tests: filteredTests };
+
+  const generatedCode = isEmptyExport
+    ? ''
+    : format === 'jest'
+      ? generateJestSuite(filteredSuite, safeResults)
+      : format === 'pytest'
+        ? generatePytestSuite(filteredSuite, safeResults)
+        : JSON.stringify(generatePostmanCollection(filteredSuite, safeResults, secretValues), null, 2);
 
   const fileName = format === 'jest'
     ? 'api_regression.test.js'
@@ -57,12 +59,14 @@ export default function RegressionExportModal({
       : 'api_regression.postman_collection.json';
 
   const handleCopy = () => {
+    if (isEmptyExport) return;
     navigator.clipboard.writeText(generatedCode);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
   const handleDownload = () => {
+    if (isEmptyExport) return;
     const blob = new Blob([generatedCode], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -79,56 +83,23 @@ export default function RegressionExportModal({
   };
 
   return (
-    <div
-      role="presentation"
-      onClick={handleBackdropClick}
-      style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        width: '100vw',
-        height: '100vh',
-        backgroundColor: 'var(--overlay)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 1000,
-        padding: '1.5rem'
-      }}
-    >
+    <div role="presentation" onClick={handleBackdropClick} className="modal-backdrop">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="regression-export-title"
-        style={{
-          background: 'var(--bg-card)',
-          border: '1px solid var(--border-active)',
-          borderRadius: 'var(--radius-md)',
-          width: '100%',
-          maxWidth: '800px',
-          maxHeight: '90vh',
-          overflowY: 'auto',
-          boxShadow: '0 12px 32px rgba(0,0,0,0.32)',
-          display: 'flex',
-          flexDirection: 'column'
-        }}
+        className="modal-dialog"
       >
         {/* Header */}
-        <div style={{
-          padding: '1.25rem 1.5rem',
-          borderBottom: '1px solid var(--border-subtle)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-            <FileCode size={20} color="var(--accent-cyan)" />
+        <div className="modal-header">
+          <div className="modal-header-lead">
+            <FileCode size={20} className="inline-icon-ember" aria-hidden="true" />
             <div>
-              <h3 id="regression-export-title" style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-main)' }}>
+              <h3 id="regression-export-title" className="modal-title">
                 Export Regression Test Suite
               </h3>
-              <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                Generate reproducible starter test suites for continuous integration
+              <p className="modal-subtitle">
+                Generate reproducible starter test suites for continuous integration (sensitive headers are redacted)
               </p>
             </div>
           </div>
@@ -137,38 +108,22 @@ export default function RegressionExportModal({
             type="button"
             onClick={onClose}
             aria-label="Close export dialog"
-            className="btn btn-secondary btn-sm"
-            style={{ padding: '0.35rem', background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}
+            className="modal-close-btn"
           >
-            <X size={18} />
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
 
         {/* Controls Bar */}
-        <div style={{
-          padding: '0.9rem 1.5rem',
-          borderBottom: '1px solid var(--border-subtle)',
-          background: 'var(--bg-surface)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '0.8rem'
-        }}>
+        <div className="export-controls-bar">
           {/* Format Toggle */}
-          <div role="tablist" aria-label="Export format selection" style={{ display: 'flex', gap: '0.4rem' }}>
+          <div role="tablist" aria-label="Export format selection" className="segment-tablist">
             <button
               type="button"
               role="tab"
               aria-selected={format === 'jest'}
               onClick={() => setFormat('jest')}
-              className="btn btn-sm"
-              style={{
-                background: format === 'jest' ? 'var(--accent-cyan)' : 'var(--bg-card)',
-                color: format === 'jest' ? '#000' : 'var(--text-muted)',
-                border: '1px solid var(--border-subtle)',
-                fontWeight: format === 'jest' ? 600 : 500
-              }}
+              className="btn btn-sm segment-tab"
             >
               Jest (JavaScript)
             </button>
@@ -177,13 +132,7 @@ export default function RegressionExportModal({
               role="tab"
               aria-selected={format === 'pytest'}
               onClick={() => setFormat('pytest')}
-              className="btn btn-sm"
-              style={{
-                background: format === 'pytest' ? 'var(--accent-cyan)' : 'var(--bg-card)',
-                color: format === 'pytest' ? '#000' : 'var(--text-muted)',
-                border: '1px solid var(--border-subtle)',
-                fontWeight: format === 'pytest' ? 600 : 500
-              }}
+              className="btn btn-sm segment-tab"
             >
               Pytest (Python)
             </button>
@@ -192,53 +141,64 @@ export default function RegressionExportModal({
               role="tab"
               aria-selected={format === 'postman'}
               onClick={() => setFormat('postman')}
-              className="btn btn-sm"
-              style={{
-                background: format === 'postman' ? 'var(--accent-cyan)' : 'var(--bg-card)',
-                color: format === 'postman' ? '#000' : 'var(--text-muted)',
-                border: '1px solid var(--border-subtle)',
-                fontWeight: format === 'postman' ? 600 : 500
-              }}
+              className="btn btn-sm segment-tab"
             >
               Postman v2.1
             </button>
           </div>
 
           {/* Failures Only Checkbox */}
-          <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.78rem', color: 'var(--text-main)', cursor: 'pointer', userSelect: 'none' }}>
+          <label className="checkbox-label checkbox-label-main">
             <input
               type="checkbox"
               checked={failuresOnly}
               onChange={(e) => setFailuresOnly(e.target.checked)}
-              style={{ accentColor: 'var(--accent-cyan)', cursor: 'pointer' }}
             />
             <span>Export Verified Failures Only</span>
           </label>
 
           {/* Action Buttons */}
-          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <button type="button" onClick={handleCopy} className="btn btn-secondary btn-sm">
-              {copied ? <Check size={13} color="var(--color-pass)" /> : <Copy size={13} />}
+          <div className="export-actions">
+            <button
+              type="button"
+              onClick={handleCopy}
+              disabled={isEmptyExport}
+              className="btn btn-secondary btn-sm"
+            >
+              {copied ? <Check size={13} className="inline-icon-pass" aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
               <span>{copied ? 'Copied!' : 'Copy Code'}</span>
             </button>
-            <button type="button" onClick={handleDownload} className="btn btn-primary btn-sm">
-              <Download size={13} />
+            <button
+              type="button"
+              onClick={handleDownload}
+              disabled={isEmptyExport}
+              className="btn btn-primary btn-sm"
+            >
+              <Download size={13} aria-hidden="true" />
               <span>Download {fileName}</span>
             </button>
           </div>
         </div>
 
-        {/* Code Preview */}
-        <div style={{ padding: '1.25rem 1.5rem' }}>
-          <pre
-            tabIndex={0}
-            role="region"
-            aria-label="Generated regression code preview"
-            className="code-block"
-            style={{ maxHeight: '420px', fontSize: '0.78rem', overflowX: 'auto', overflowY: 'auto' }}
-          >
-            {generatedCode}
-          </pre>
+        {/* Code Preview or Empty-Export Guard */}
+        <div className="modal-body-compact">
+          {isEmptyExport ? (
+            <div className="suite-notice suite-notice-warn export-empty-notice" role="status">
+              <AlertTriangle size={16} aria-hidden="true" />
+              <span>
+                No verified failures matched this run. Uncheck &ldquo;Export Verified Failures Only&rdquo; to export all {safeSuite.tests.length} tests.
+              </span>
+            </div>
+          ) : (
+            <pre
+              tabIndex={0}
+              role="region"
+              aria-label="Generated regression code preview"
+              className="code-block code-block-export"
+            >
+              {generatedCode}
+            </pre>
+          )}
         </div>
       </div>
     </div>

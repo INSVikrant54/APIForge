@@ -6,7 +6,7 @@ export default function DocsView() {
     <div className="card" style={{ maxWidth: '900px', margin: '0 auto' }}>
       <div className="card-header">
         <div className="card-title">
-          <BookOpen size={18} color="var(--accent-cyan)" />
+          <BookOpen size={18} className="inline-icon-ember" aria-hidden="true" />
           <span>How it works</span>
         </div>
       </div>

@@ -360,13 +360,25 @@ export function useTestSuite({
       : prev));
   };
 
-  const handleRunSelected = async () => {
+  const handleRunSelected = async (maybeOptions) => {
     if (!testSuite) return;
+    // React passes a SyntheticEvent when invoked directly from onClick; treat
+    // an options object with `testIds` as a targeted subset run (e.g. failed only).
+    const explicitIds = Array.isArray(maybeOptions?.testIds)
+      ? new Set(maybeOptions.testIds)
+      : null;
+    const isSubsetRun = Boolean(explicitIds);
+    const testsToRun = isSubsetRun
+      ? testSuite.tests.filter(t => explicitIds.has(t.id)).map(t => ({ ...t, selected: true }))
+      : testSuite.tests;
+
     const config = configRef.current;
     const secrets = environmentSecrets(config);
-    const executableCount = testSuite.tests.filter(
+    const executableCount = testsToRun.filter(
       t => t.selected !== false && !(t.requiresReview && !t.confirmed)
     ).length;
+
+    if (isSubsetRun && executableCount === 0) return;
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -411,7 +423,7 @@ export function useTestSuite({
     try {
       const runnerRes = await runTestsApi({
         targetBaseUrl: resolvedBaseUrl(config),
-        tests: testSuite.tests,
+        tests: testsToRun,
         timeoutMs,
         concurrency,
         delayMs,
@@ -421,9 +433,30 @@ export function useTestSuite({
       }, { onProgress: applyRunProgress, signal: controller.signal });
 
       const safeResults = redactSecrets(runnerRes.results || [], secrets);
-      setSummary(runnerRes.summary);
-      setResults(safeResults);
-      recordRunToHistory(testSuite, runnerRes.summary, safeResults, config.path, secrets);
+      if (isSubsetRun) {
+        const mergedMap = new Map((results || []).map(r => [r.id, r]));
+        for (const nextResult of safeResults) {
+          mergedMap.set(nextResult.id, nextResult);
+        }
+        const mergedResults = testSuite.tests
+          .map(t => mergedMap.get(t.id))
+          .filter(Boolean);
+        const mergedSummary = {
+          total: mergedResults.length,
+          passed: mergedResults.filter(r => r.status === 'PASS').length,
+          failed: mergedResults.filter(r => r.status === 'FAIL').length,
+          errors: mergedResults.filter(r => r.status === 'ERROR').length,
+          skipped: mergedResults.filter(r => r.status === 'SKIPPED').length,
+          needsReview: testSuite.tests.filter(t => t.requiresReview && !t.confirmed).length
+        };
+        setSummary(mergedSummary);
+        setResults(mergedResults);
+        recordRunToHistory(testSuite, mergedSummary, mergedResults, config.path, secrets);
+      } else {
+        setSummary(runnerRes.summary);
+        setResults(safeResults);
+        recordRunToHistory(testSuite, runnerRes.summary, safeResults, config.path, secrets);
+      }
     } catch (err) {
       if (!(isAbortError(err) || controller.signal.aborted)) {
         setBanner({ message: `Execution failed: ${err.message}. The backend runner did not respond — confirm the API server is up and retry.` });

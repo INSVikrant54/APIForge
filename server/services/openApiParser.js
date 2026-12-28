@@ -128,7 +128,9 @@ export function generateSampleBody(schema, spec, depth = 0, seen = new Set()) {
   try {
     const resolved = resolveRef(spec, schema) || schema;
 
+    if (resolved.const !== undefined) return resolved.const;
     if (resolved.example !== undefined) return resolved.example;
+    if (Array.isArray(resolved.examples) && resolved.examples.length > 0) return resolved.examples[0];
     if (resolved.default !== undefined) return resolved.default;
     if (Array.isArray(resolved.enum) && resolved.enum.length > 0) return resolved.enum[0];
 
@@ -144,7 +146,10 @@ export function generateSampleBody(schema, spec, depth = 0, seen = new Set()) {
     const composed = resolved.oneOf?.[0] || resolved.anyOf?.[0];
     if (composed) return generateSampleBody(composed, spec, depth + 1, seen);
 
-    const type = resolved.type || (resolved.properties ? 'object' : undefined);
+    const rawType = resolved.type;
+    const type = Array.isArray(rawType)
+      ? (rawType.find((t) => t !== 'null') || (rawType.includes('null') ? 'null' : undefined))
+      : (rawType || (resolved.properties ? 'object' : undefined));
 
     switch (type) {
       case 'object': {
@@ -153,12 +158,19 @@ export function generateSampleBody(schema, spec, depth = 0, seen = new Set()) {
         const out = {};
         for (const [key, propSchema] of Object.entries(props)) {
           // Required fields always; optional fields only when they carry
-          // an example/default/enum so the sample stays realistic and lean.
+          // const/example/examples/default/enum so the sample stays realistic and lean.
           const isRich = propSchema && typeof propSchema === 'object'
-            && (propSchema.example !== undefined || propSchema.default !== undefined || Array.isArray(propSchema.enum));
+            && (propSchema.const !== undefined
+              || propSchema.example !== undefined
+              || (Array.isArray(propSchema.examples) && propSchema.examples.length > 0)
+              || propSchema.default !== undefined
+              || Array.isArray(propSchema.enum));
+          const isNullable = propSchema && typeof propSchema === 'object'
+            && (propSchema.type === 'null'
+              || (Array.isArray(propSchema.type) && propSchema.type.includes('null')));
           if (required.has(key) || isRich) {
             const value = generateSampleBody(propSchema, spec, depth + 1, seen);
-            if (value !== null || (propSchema && propSchema.type === 'null')) out[key] = value;
+            if (value !== null || isNullable) out[key] = value;
           }
         }
         return out;
@@ -167,10 +179,27 @@ export function generateSampleBody(schema, spec, depth = 0, seen = new Set()) {
         const item = generateSampleBody(resolved.items, spec, depth + 1, seen);
         return item === null ? [] : [item];
       }
-      case 'integer':
-        return typeof resolved.minimum === 'number' ? resolved.minimum : 0;
-      case 'number':
-        return typeof resolved.minimum === 'number' ? resolved.minimum : 0;
+      case 'integer': {
+        if (typeof resolved.minimum === 'number') return resolved.minimum;
+        if (typeof resolved.exclusiveMinimum === 'number') {
+          const candidate = Math.floor(resolved.exclusiveMinimum) + 1;
+          if (typeof resolved.exclusiveMaximum === 'number' && candidate >= resolved.exclusiveMaximum) {
+            return resolved.exclusiveMinimum;
+          }
+          return candidate;
+        }
+        return 0;
+      }
+      case 'number': {
+        if (typeof resolved.minimum === 'number') return resolved.minimum;
+        if (typeof resolved.exclusiveMinimum === 'number') {
+          if (typeof resolved.exclusiveMaximum === 'number' && resolved.exclusiveMaximum > resolved.exclusiveMinimum) {
+            return (resolved.exclusiveMinimum + resolved.exclusiveMaximum) / 2;
+          }
+          return resolved.exclusiveMinimum + 1;
+        }
+        return 0;
+      }
       case 'boolean':
         return true;
       case 'null':
@@ -535,15 +564,15 @@ function toSafeSpecObject(source) {
   return parsed;
 }
 
-/** Only OpenAPI 3.0.x and Swagger 2.0 are accepted. */
+/** OpenAPI 3.0.x, 3.1.x, and Swagger 2.0 are accepted. */
 function detectSpecDialect(spec) {
   if (safeHasOwn(spec, 'openapi')) {
     const version = String(
       spec.openapi === undefined || spec.openapi === null ? '' : spec.openapi
     ).trim();
-    if (/^3\.0\.\d+(?:[-+].*)?$/.test(version)) return 'openapi3';
+    if (/^3\.[01]\.\d+(?:[-+].*)?$/.test(version)) return 'openapi3';
     throw new Error(
-      `Unsupported OpenAPI version "${version || '(empty)'}"; only OpenAPI 3.0.x is supported`
+      `Unsupported OpenAPI version "${version || '(empty)'}"; only OpenAPI 3.0.x and 3.1.x are supported`
     );
   }
   if (safeHasOwn(spec, 'swagger')) {
@@ -685,7 +714,9 @@ function normalizeSafeParameter(param, spec) {
   let example = null;
   if (param.example !== undefined) example = param.example;
   else if (param['x-example'] !== undefined) example = param['x-example'];
+  else if (schema.const !== undefined) example = schema.const;
   else if (schema.example !== undefined) example = schema.example;
+  else if (Array.isArray(schema.examples) && schema.examples.length > 0) example = schema.examples[0];
   else if (param.default !== undefined) example = param.default;
 
   return {
@@ -745,7 +776,11 @@ function buildSafeOas3RequestBody(operation, spec) {
     && !Array.isArray(media.schema) ? media.schema : null;
   let example = null;
   if (media && media.example !== undefined) example = media.example;
+  else if (schema && schema.const !== undefined) example = schema.const;
   else if (schema && schema.example !== undefined) example = schema.example;
+  else if (schema && Array.isArray(schema.examples) && schema.examples.length > 0) {
+    example = schema.examples[0];
+  }
 
   return {
     required: Boolean(rb.required),

@@ -3,13 +3,17 @@
  * Evaluates API response against expected contracts without executing arbitrary code.
  */
 
+const FORBIDDEN_PATH_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 // Helper to safely extract nested properties (e.g. 'body.order.totalPrice')
 export function getValueByPath(obj, path) {
-  if (!path || !obj) return undefined;
+  if (!path || typeof path !== 'string' || !obj || typeof obj !== 'object') return undefined;
   const parts = path.replace(/\[(\w+)\]/g, '.$1').replace(/^\./, '').split('.');
   let current = obj;
   for (const part of parts) {
-    if (current === null || current === undefined) return undefined;
+    if (!part || FORBIDDEN_PATH_KEYS.has(part)) return undefined;
+    if (current === null || current === undefined || typeof current !== 'object') return undefined;
+    if (!Object.prototype.hasOwnProperty.call(current, part)) return undefined;
     current = current[part];
   }
   return current;

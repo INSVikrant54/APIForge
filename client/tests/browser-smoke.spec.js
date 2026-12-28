@@ -9,7 +9,7 @@ test('demo run exposes durations and opens failure details', async ({ page }) =>
   await expect(page.getByRole('heading', { name: /find out how your api really behaves/i })).toBeVisible();
 
   await page.getByRole('button', { name: 'Run the demo' }).click();
-  await expect(page.getByText(/test plan|tests/i).first()).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole('button', { name: /run .*tests/i })).toBeVisible({ timeout: 30000 });
 
   await page.getByRole('button', { name: /run .*tests/i }).click();
   await expect(page.getByRole('button', { name: /inspect failure/i }).first()).toBeVisible({ timeout: 30000 });
