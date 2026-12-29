@@ -29,6 +29,16 @@ function createNetworkError(cause) {
   return err;
 }
 
+function isGatewayStatus(status) {
+  return status === 502 || status === 503 || status === 504;
+}
+
+function assertNotGatewayError(res) {
+  if (isGatewayStatus(res.status)) {
+    throw createNetworkError();
+  }
+}
+
 async function apiFetch(url, options, { emitOnline = true } = {}) {
   let res;
   try {
@@ -41,8 +51,7 @@ async function apiFetch(url, options, { emitOnline = true } = {}) {
     throw err;
   }
 
-  const isGatewayDown = res.status === 502 || res.status === 503 || res.status === 504;
-  if (isGatewayDown) {
+  if (isGatewayStatus(res.status)) {
     emitNetworkStatus(false);
   } else if (emitOnline) {
     emitNetworkStatus(true);
@@ -54,21 +63,21 @@ async function readJsonSafe(res, fallbackMessage) {
   try {
     return await res.json();
   } catch {
-    if (res.status === 502 || res.status === 503 || res.status === 504) {
-      throw createNetworkError();
-    }
+    assertNotGatewayError(res);
     throw new Error(`${fallbackMessage} (HTTP ${res.status || 'unknown'})`);
   }
 }
 
 export async function fetchHealth() {
   const res = await apiFetch('/api/health', undefined, { emitOnline: false });
+  assertNotGatewayError(res);
   if (!res.ok) throw new Error(`Health check failed with HTTP ${res.status}`);
   return readJsonSafe(res, 'Health check failed');
 }
 
 export async function fetchDemoMode() {
   const res = await apiFetch('/api/demo/mode');
+  assertNotGatewayError(res);
   if (!res.ok) throw new Error(`Failed to fetch demo mode: ${res.status}`);
   return readJsonSafe(res, 'Failed to fetch demo mode');
 }
@@ -79,6 +88,7 @@ export async function setDemoMode(mode) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ mode })
   });
+  assertNotGatewayError(res);
   if (!res.ok) throw new Error(`Failed to update demo mode: ${res.status}`);
   return readJsonSafe(res, 'Failed to update demo mode');
 }
@@ -89,6 +99,7 @@ export async function verifyApiKeyApi({ apiKey, model }) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ apiKey, model })
   });
+  assertNotGatewayError(res);
   if (!res.ok) throw new Error(`Verification endpoint failed with HTTP ${res.status}`);
   return readJsonSafe(res, 'Verification endpoint failed');
 }

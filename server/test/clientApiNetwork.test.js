@@ -2,6 +2,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   fetchHealth,
+  fetchDemoMode,
+  setDemoMode,
   verifyApiKeyApi,
   runTestsApi,
   isNetworkFetchError,
@@ -59,6 +61,31 @@ describe('client API network error handling', () => {
           return true;
         }
       );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('maps 502/503/504 gateway errors to friendly network copy on health, demo, and verify routes', async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => ({
+      ok: false,
+      status: 503,
+      headers: { get: () => 'text/html' },
+      json: async () => { throw new SyntaxError("Unexpected token '<'"); }
+    });
+    try {
+      for (const call of [
+        () => fetchHealth(),
+        () => fetchDemoMode(),
+        () => setDemoMode('safe'),
+        () => verifyApiKeyApi({ apiKey: 'use-server', model: 'gemini-3.5-flash-lite' })
+      ]) {
+        await assert.rejects(
+          call,
+          (err) => err.isNetworkError === true && err.message === NETWORK_ERROR_MESSAGE
+        );
+      }
     } finally {
       globalThis.fetch = originalFetch;
     }
