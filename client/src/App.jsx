@@ -166,26 +166,42 @@ export default function App() {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
+  const showFailureModal = Boolean(inspectingFailure && (!isDesktopInspector || inspectorPoppedOut));
+  const activeDialogKey = commandPaletteOpen
+    ? 'palette'
+    : shortcutsOpen
+      ? 'shortcuts'
+      : apiKeyModalOpen
+        ? 'settings'
+        : (exportModalOpen && Boolean(testSuite))
+          ? 'export'
+          : showFailureModal
+            ? 'failure'
+            : null;
+  const anyModalOpen = Boolean(activeDialogKey);
+  const returnFocusRef = useRef(null);
+
   // Global keyboard shortcuts: Cmd/Ctrl+K (palette) and ? (shortcuts legend).
+  // Gated so dialogs never stack over an already-open modal.
   useEffect(() => {
     const onKeyDown = (event) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        if (!commandPaletteOpen && anyModalOpen) return;
         event.preventDefault();
         setCommandPaletteOpen((open) => !open);
         return;
       }
       if (event.key === '?' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (anyModalOpen) return;
         const tag = event.target?.tagName?.toLowerCase();
         if (tag === 'input' || tag === 'textarea' || tag === 'select' || event.target?.isContentEditable) return;
         event.preventDefault();
         setShortcutsOpen(true);
+        return;
       }
       if (
         event.key === 'Escape'
-        && !commandPaletteOpen
-        && !shortcutsOpen
-        && !apiKeyModalOpen
-        && !exportModalOpen
+        && !anyModalOpen
         && inspectingFailure
         && isDesktopInspector
         && !inspectorPoppedOut
@@ -195,7 +211,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [commandPaletteOpen, shortcutsOpen, apiKeyModalOpen, exportModalOpen, inspectingFailure, isDesktopInspector, inspectorPoppedOut, setInspectingFailure]);
+  }, [commandPaletteOpen, anyModalOpen, inspectingFailure, isDesktopInspector, inspectorPoppedOut, setInspectingFailure]);
 
   const handleCloseInspector = () => {
     setInspectingFailure(null);
@@ -207,18 +223,33 @@ export default function App() {
     handleInspectFailure(test, result);
   };
 
-  // Modal containment: keep keyboard focus inside the open dialog, lock page
-  // scroll, and return focus to the trigger when it closes.
-  const showFailureModal = Boolean(inspectingFailure && (!isDesktopInspector || inspectorPoppedOut));
-  const anyModalOpen = apiKeyModalOpen || showFailureModal || commandPaletteOpen || shortcutsOpen || (exportModalOpen && Boolean(testSuite));
-
+  // Lock page scroll and preserve trigger focus across modal transitions.
   useEffect(() => {
     if (!anyModalOpen) return undefined;
+    returnFocusRef.current = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
 
-    const previouslyFocused = document.activeElement;
-    const dialog = document.querySelector('[role="dialog"]');
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      const target = returnFocusRef.current;
+      returnFocusRef.current = null;
+      if (target && typeof target.focus === 'function') {
+        target.focus();
+      }
+    };
+  }, [anyModalOpen]);
+
+  // Re-arm Tab focus trap on whichever dialog is currently topmost.
+  useEffect(() => {
+    if (!activeDialogKey) return undefined;
+
+    const getDialog = () => {
+      const dialogs = document.querySelectorAll('[role="dialog"]');
+      return dialogs.length ? dialogs[dialogs.length - 1] : null;
+    };
     const getFocusable = () => Array.from(
-      dialog?.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') || []
+      getDialog()?.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') || []
     ).filter(element => element.offsetParent !== null);
 
     const firstFocusable = getFocusable()[0];
@@ -240,24 +271,15 @@ export default function App() {
     };
 
     document.addEventListener('keydown', handleKeyDown);
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
-        previouslyFocused.focus();
-      }
-    };
-  }, [anyModalOpen]);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [activeDialogKey]);
 
   const activeModel = aiSettings?.model || health?.model || 'gemini-3.5-flash-lite';
   const showDockedInspector = Boolean(currentTab === 'lab' && inspectingFailure && isDesktopInspector && !inspectorPoppedOut);
   const selectedCount = testSuite?.tests?.filter((t) => t.selected !== false).length || 0;
   const commands = [
     { id: 'run-demo', group: 'Execution', label: 'Run the demo', run: () => { setCurrentTab('lab'); handleLoadDemo(); } },
-    { id: 'run-tests', group: 'Execution', label: `Run ${selectedCount} tests`, hidden: !testSuite || selectedCount === 0, shortcut: 'Workspace', run: () => handleRunSelected() },
+    { id: 'run-tests', group: 'Execution', label: `Run ${selectedCount} tests`, hidden: !testSuite || selectedCount === 0, run: () => handleRunSelected() },
     { id: 'cancel-run', group: 'Execution', label: 'Cancel active run', hidden: !progress, run: () => handleCancelProgress() },
     { id: 'nav-lab', group: 'Navigation', label: 'Go to Workspace', run: () => setCurrentTab('lab') },
     { id: 'nav-history', group: 'Navigation', label: 'Go to Recent runs', run: () => setCurrentTab('history') },

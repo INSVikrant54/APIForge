@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -109,6 +109,11 @@ export default function LabView({
   const [dropError, setDropError] = useState('');
   const [switchingPreset, setSwitchingPreset] = useState(false);
   const [mobilePane, setMobilePane] = useState('config');
+  const [isMobileWorkspace, setIsMobileWorkspace] = useState(() => (
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(max-width: 1024px)').matches
+      : false
+  ));
   const [inspectorWidth, setInspectorWidth] = useState(() => {
     try {
       const raw = localStorage.getItem('apiforge_inspector_width_v1');
@@ -121,6 +126,46 @@ export default function LabView({
   });
   const dragDepthRef = useRef(0);
   const splitterStartRef = useRef(null);
+  const mobileTabListRef = useRef(null);
+  const prevSuiteRef = useRef(testSuite);
+  const prevRunningRef = useRef(runningTests);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mq = window.matchMedia('(max-width: 1024px)');
+    const onChange = (e) => setIsMobileWorkspace(e.matches);
+    setIsMobileWorkspace(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  // Auto-switch mobile workspace to Results when a plan arrives or execution starts.
+  useEffect(() => {
+    if (testSuite && testSuite !== prevSuiteRef.current) {
+      setMobilePane('results');
+    }
+    prevSuiteRef.current = testSuite;
+  }, [testSuite]);
+
+  useEffect(() => {
+    if (runningTests && !prevRunningRef.current) {
+      setMobilePane('results');
+    }
+    prevRunningRef.current = runningTests;
+  }, [runningTests]);
+
+  const handleMobileTabKeyDown = (event) => {
+    const order = ['config', 'results'];
+    const idx = order.indexOf(mobilePane);
+    let next = -1;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') next = (idx + 1) % order.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = order.length - 1;
+    if (next === -1) return;
+    event.preventDefault();
+    setMobilePane(order[next]);
+    mobileTabListRef.current?.querySelectorAll('[role="tab"]')?.[next]?.focus();
+  };
 
   const showDockedInspector = Boolean(inspectingFailure && isDesktopInspector && !inspectorPoppedOut);
 
@@ -442,11 +487,20 @@ export default function LabView({
       </div>
     ) : (
       <div className={`workspace-grid${showDockedInspector ? ' workspace-grid-docked' : ''}`}>
-        <div className="mobile-workspace-tabs" role="tablist" aria-label="Workspace pane switcher">
+        <div
+          ref={mobileTabListRef}
+          className="mobile-workspace-tabs"
+          role="tablist"
+          aria-label="Workspace pane switcher"
+          onKeyDown={handleMobileTabKeyDown}
+        >
           <button
             type="button"
             role="tab"
+            id="ws-tab-config"
+            aria-controls="ws-panel-config"
             aria-selected={mobilePane === 'config'}
+            tabIndex={mobilePane === 'config' ? 0 : -1}
             className={`mobile-ws-tab${mobilePane === 'config' ? ' is-active' : ''}`}
             onClick={() => setMobilePane('config')}
           >
@@ -455,7 +509,10 @@ export default function LabView({
           <button
             type="button"
             role="tab"
+            id="ws-tab-results"
+            aria-controls="ws-panel-results"
             aria-selected={mobilePane === 'results'}
+            tabIndex={mobilePane === 'results' ? 0 : -1}
             className={`mobile-ws-tab${mobilePane === 'results' ? ' is-active' : ''}`}
             onClick={() => setMobilePane('results')}
           >
@@ -463,7 +520,12 @@ export default function LabView({
           </button>
         </div>
 
-        <div className={`panel-left${mobilePane === 'results' ? ' mobile-pane-hidden' : ''}`}>
+        <div
+          id="ws-panel-config"
+          role={isMobileWorkspace ? 'tabpanel' : undefined}
+          aria-labelledby={isMobileWorkspace ? 'ws-tab-config' : undefined}
+          className={`panel-left${mobilePane === 'results' ? ' mobile-pane-hidden' : ''}`}
+        >
           <ConfigPanel
             config={config}
             onChangeConfig={setConfig}
@@ -481,7 +543,12 @@ export default function LabView({
           />
         </div>
 
-        <div className={`panel-right${mobilePane === 'config' ? ' mobile-pane-hidden' : ''}`}>
+        <div
+          id="ws-panel-results"
+          role={isMobileWorkspace ? 'tabpanel' : undefined}
+          aria-labelledby={isMobileWorkspace ? 'ws-tab-results' : undefined}
+          className={`panel-right${mobilePane === 'config' ? ' mobile-pane-hidden' : ''}`}
+        >
           <LiveProgressBanner
             progress={progress}
             onCancel={handleCancelProgress}

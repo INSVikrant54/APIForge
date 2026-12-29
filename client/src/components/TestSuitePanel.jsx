@@ -61,13 +61,14 @@ export default function TestSuitePanel({
   const [collapsedCategories, setCollapsedCategories] = useState([]);
   const [focusedTestId, setFocusedTestId] = useState(null);
   const suiteRef = React.useRef(null);
+  const cardRefs = React.useRef(new Map());
 
   if (!testSuite?.tests?.length) {
     return (
       <div className="card empty-state">
         <Layers size={40} aria-hidden="true" />
         <h3>No tests generated yet</h3>
-        <p>Describe the endpoint on the left, then generate a test plan.</p>
+        <p>Describe the endpoint, then generate a test plan.</p>
       </div>
     );
   }
@@ -142,9 +143,10 @@ export default function TestSuitePanel({
     onNotify?.(`Confirmed ${ids.length} ${ids.length === 1 ? 'test' : 'tests'} for execution`);
   };
 
-  // Keyboard triage: J/K/Arrow, Enter, C (cURL), R (re-run), X (toggle select), F (next fail).
-  // Strictly guarded against inputs/textareas/selects/contenteditable and modifier combos.
+  // Keyboard triage: J/K/Arrow, Enter (wrapper only), C (cURL), R (re-run), X (toggle select), F (next fail).
+  // Strictly guarded against inputs/textareas/selects/contenteditable, interactive controls, and modifier combos.
   const handleSuiteKeyDown = (event) => {
+    if (event.defaultPrevented) return;
     const tag = event.target?.tagName?.toLowerCase();
     if (
       event.ctrlKey || event.metaKey || event.altKey
@@ -155,20 +157,23 @@ export default function TestSuitePanel({
     const visibleIds = filteredTests.map((t) => t.id);
     if (visibleIds.length === 0) return;
     const key = event.key.toLowerCase();
-    const curIdx = Math.max(0, visibleIds.indexOf(focusedTestId));
-    const currentTest = filteredTests[curIdx];
+    const focusedIdx = visibleIds.indexOf(focusedTestId);
+    const currentTest = focusedIdx !== -1 ? filteredTests[focusedIdx] : null;
     const currentResult = currentTest ? results?.find((r) => r.id === currentTest.id) : null;
+    const isInteractiveTarget = Boolean(event.target?.closest?.('button, a, summary, [role="tab"], [role="button"]'));
 
     if (key === 'j' || event.key === 'ArrowDown') {
       event.preventDefault();
-      const next = (curIdx + 1) % visibleIds.length;
-      setFocusedTestId(visibleIds[next]);
-      suiteRef.current?.querySelector(`[data-test-id="${visibleIds[next]}"]`)?.focus?.();
+      const next = focusedIdx === -1 ? 0 : (focusedIdx + 1) % visibleIds.length;
+      const nextId = visibleIds[next];
+      setFocusedTestId(nextId);
+      cardRefs.current.get(nextId)?.focus?.();
     } else if (key === 'k' || event.key === 'ArrowUp') {
       event.preventDefault();
-      const prev = (curIdx - 1 + visibleIds.length) % visibleIds.length;
-      setFocusedTestId(visibleIds[prev]);
-      suiteRef.current?.querySelector(`[data-test-id="${visibleIds[prev]}"]`)?.focus?.();
+      const prev = focusedIdx === -1 ? visibleIds.length - 1 : (focusedIdx - 1 + visibleIds.length) % visibleIds.length;
+      const prevId = visibleIds[prev];
+      setFocusedTestId(prevId);
+      cardRefs.current.get(prevId)?.focus?.();
     } else if (key === 'f') {
       const failTests = filteredTests.filter((t) => {
         const st = results?.find((r) => r.id === t.id)?.status;
@@ -181,7 +186,7 @@ export default function TestSuitePanel({
       setFocusedTestId(target.id);
       const targetRes = results?.find((r) => r.id === target.id);
       if (targetRes) onInspectFailure?.(target, targetRes);
-    } else if (key === 'c' && currentTest) {
+    } else if (key === 'c' && currentTest && !isInteractiveTarget) {
       event.preventDefault();
       const curl = currentResult?.curl || generateCurlCommand(
         currentTest.request?.method || 'POST',
@@ -194,13 +199,20 @@ export default function TestSuitePanel({
       }).catch(() => {
         onNotify?.('Clipboard blocked — copy from the inspector cURL tab');
       });
-    } else if (key === 'x' && currentTest && !running) {
+    } else if (key === 'x' && currentTest && !running && !isInteractiveTarget) {
       event.preventDefault();
       onToggleSelect?.(currentTest.id);
-    } else if (key === 'r' && currentTest && !running) {
+    } else if (key === 'r' && currentTest && !running && !isInteractiveTarget) {
       event.preventDefault();
       onRunSingle?.(currentTest);
-    } else if (event.key === 'Enter' && currentTest && currentResult && (currentResult.status === 'FAIL' || currentResult.status === 'ERROR')) {
+    } else if (
+      event.key === 'Enter'
+      && currentTest
+      && !isInteractiveTarget
+      && event.target === cardRefs.current.get(currentTest.id)
+      && currentResult
+      && (currentResult.status === 'FAIL' || currentResult.status === 'ERROR')
+    ) {
       event.preventDefault();
       onInspectFailure?.(currentTest, currentResult);
     }
@@ -406,6 +418,10 @@ export default function TestSuitePanel({
               {expanded && groupTests.map(test => (
                 <div
                   key={test.id}
+                  ref={(node) => {
+                    if (node) cardRefs.current.set(test.id, node);
+                    else cardRefs.current.delete(test.id);
+                  }}
                   data-test-id={test.id}
                   tabIndex={-1}
                   className={focusedTestId === test.id ? 'test-card-focused' : undefined}

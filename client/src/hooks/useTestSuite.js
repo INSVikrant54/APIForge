@@ -75,6 +75,24 @@ export function useTestSuite({
   // LiveProgressBanner; null when idle.
   const [progress, setProgress] = useState(null);
   const abortRef = useRef(null);
+  const inspectingFailureRef = useRef(null);
+  useEffect(() => {
+    inspectingFailureRef.current = inspectingFailure;
+  }, [inspectingFailure]);
+
+  const syncInspectorResult = (updatedResults, candidateTests = []) => {
+    const active = inspectingFailureRef.current;
+    if (!active?.test?.id || !Array.isArray(updatedResults)) return;
+    const nextResult = updatedResults.find(r => r && r.id === active.test.id);
+    if (!nextResult) return;
+    const nextTest = candidateTests.find(t => t && t.id === active.test.id);
+    setInspectingFailure(prev =>
+      prev?.test?.id === active.test.id
+        ? { ...prev, test: nextTest ? { ...prev.test, ...nextTest } : prev.test, result: nextResult }
+        : prev
+    );
+    setFailureExplanation(null);
+  };
 
   const isAbortError = (err) => err?.name === 'AbortError';
 
@@ -428,6 +446,7 @@ export function useTestSuite({
         if (event.result) {
           const safeResult = redactSecrets([event.result], secrets)[0];
           setResults(prev => [...(prev || []).filter(r => r.id !== safeResult.id), safeResult]);
+          syncInspectorResult([safeResult], testSuite.tests);
         }
         setProgress(prev => (prev ? {
           ...prev,
@@ -473,10 +492,12 @@ export function useTestSuite({
         };
         setSummary(mergedSummary);
         setResults(mergedResults);
+        syncInspectorResult(safeResults, testSuite.tests);
         recordRunToHistory(testSuite, mergedSummary, mergedResults, config.path, secrets);
       } else {
         setSummary(runnerRes.summary);
         setResults(safeResults);
+        syncInspectorResult(safeResults, testSuite.tests);
         recordRunToHistory(testSuite, runnerRes.summary, safeResults, config.path, secrets);
       }
     } catch (err) {
@@ -510,11 +531,7 @@ export function useTestSuite({
         const filtered = (prev || []).filter(r => r.id !== test.id);
         return [...filtered, singleResult];
       });
-      setInspectingFailure(prev =>
-        prev?.test.id === test.id
-          ? { ...prev, test: { ...prev.test, ...test }, result: singleResult }
-          : prev
-      );
+      syncInspectorResult([singleResult], [test]);
     } catch (err) {
       setBanner({ message: `Test execution failed: ${err.message}. Confirm the backend runner is running and try again.` });
     } finally {
@@ -546,14 +563,36 @@ export function useTestSuite({
   };
 
   const handleLoadRecentRun = (run) => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    batchRunIdRef.current += 1;
+    setBatch(null);
+    setProgress(null);
+    setOpenApiImportOpen(false);
+    setPostmanImportOpen(false);
+    setPlanError(null);
+    setBanner(null);
+    setInspectingFailure(null);
+    setFailureExplanation(null);
+    setExportModalOpen(false);
     setTestSuite({
       suiteName: run.suiteName,
       summary: `Restored from session history (${new Date(run.timestamp).toLocaleTimeString()})`,
       tests: run.tests
     });
-    if (run.path) {
-      setConfig(prev => ({ ...prev, path: run.path }));
+    const runPath = run.path || '';
+    const firstMethod = run.tests?.[0]?.request?.method;
+    const validMethod = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(String(firstMethod || '').toUpperCase())
+      ? String(firstMethod).toUpperCase()
+      : null;
+    if (runPath || validMethod) {
+      setConfig(prev => ({
+        ...prev,
+        ...(runPath ? { path: runPath } : {}),
+        ...(validMethod ? { method: validMethod } : {})
+      }));
     }
+    setCustomRequestStarted(Boolean(runPath && !runPath.startsWith('/api/demo/')));
     setSummary(run.summary);
     setResults(run.results);
     setCurrentTab('lab');

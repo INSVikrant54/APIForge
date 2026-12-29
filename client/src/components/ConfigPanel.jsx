@@ -180,6 +180,7 @@ export default function ConfigPanel({
   };
 
   const handleMethodChange = (method) => {
+    if (loading || running) return;
     updateEndpointConfig({
       method,
       expectedStatus: method === 'POST' ? 201 : 200
@@ -191,7 +192,7 @@ export default function ConfigPanel({
 
   const handleFormKeyDown = (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-      if (!loading && config.path && !hasAnyFormatError) {
+      if (!loading && !running && config.path && !hasAnyFormatError) {
         e.preventDefault();
         onGeneratePlan();
       }
@@ -345,7 +346,7 @@ export default function ConfigPanel({
         </div>
       )}
 
-      {/* HTTP Method & Endpoint (sticky unified bar) */}
+      {/* HTTP Method & Endpoint (compact sticky unified bar on desktop) */}
       <div className="form-group config-sticky-head">
         <label className="form-label">Endpoint</label>
         <div className="endpoint-row">
@@ -354,7 +355,10 @@ export default function ConfigPanel({
             role="radiogroup"
             aria-label="HTTP Method"
             className="method-radiogroup"
-            onKeyDown={(e) => handleRadioGroupKeyDown(e, METHODS, config.method, handleMethodChange, methodGroupRef)}
+            onKeyDown={(e) => {
+              if (isLocked) return;
+              handleRadioGroupKeyDown(e, METHODS, config.method, handleMethodChange, methodGroupRef);
+            }}
           >
             {METHODS.map((m, index) => {
               const isSelected = config.method === m;
@@ -365,6 +369,7 @@ export default function ConfigPanel({
                   role="radio"
                   aria-checked={isSelected}
                   tabIndex={methodTabIndex(m, index)}
+                  disabled={isLocked}
                   onClick={() => handleMethodChange(m)}
                   className={`method-pill method-radio-option method-${m.toLowerCase()}`}
                 >
@@ -377,6 +382,7 @@ export default function ConfigPanel({
           <input
             type="text"
             className="form-input endpoint-input"
+            disabled={isLocked}
             value={config.path}
             onChange={(e) => updateEndpointConfig({ path: e.target.value })}
             onKeyDown={handleFormKeyDown}
@@ -391,6 +397,7 @@ export default function ConfigPanel({
               id="expected-status"
               type="number"
               className="form-input status-input"
+              disabled={isLocked}
               value={config.expectedStatus ?? ''}
               onChange={(e) => updateEndpointConfig({ expectedStatus: e.target.value === '' ? '' : Number(e.target.value) })}
               onKeyDown={handleFormKeyDown}
@@ -400,6 +407,9 @@ export default function ConfigPanel({
             />
           </div>
         </div>
+      </div>
+
+      <div className="form-group">
         <p id="endpoint-guard-hint" className="endpoint-hint">
           Success is the status code that counts as a passing response (usually 200 or 201). Relative{' '}
           <code>/api/demo/...</code> paths run in this app&apos;s sandbox; absolute local, private and cloud-metadata URLs are
@@ -430,6 +440,7 @@ export default function ConfigPanel({
         <select
           id="environment-select"
           className="form-input"
+          disabled={isLocked}
           value={config.environment || environment.name}
           aria-describedby="environment-hint"
           onChange={(e) => onChangeConfig({ ...config, environment: e.target.value })}
@@ -460,6 +471,7 @@ export default function ConfigPanel({
                   <input
                     type="text"
                     className="form-input env-var-name"
+                    disabled={isLocked}
                     value={name}
                     aria-label={`Variable ${name} name`}
                     onChange={(e) => renameVariable(name, e.target.value)}
@@ -467,6 +479,7 @@ export default function ConfigPanel({
                   <input
                     type={record.secret ? 'password' : 'text'}
                     className="form-input env-var-value"
+                    disabled={isLocked}
                     value={record.value ?? ''}
                     placeholder={record.secret ? 'Not saved' : ''}
                     autoComplete="off"
@@ -476,6 +489,7 @@ export default function ConfigPanel({
                   <label className="checkbox-label">
                     <input
                       type="checkbox"
+                      disabled={isLocked}
                       checked={Boolean(record.secret)}
                       aria-label={`Mark ${name} as secret`}
                       onChange={(e) => setVariable(name, { secret: e.target.checked })}
@@ -485,6 +499,7 @@ export default function ConfigPanel({
                   <button
                     type="button"
                     className="btn btn-secondary env-var-remove"
+                    disabled={isLocked}
                     aria-label={`Remove variable ${name}`}
                     onClick={() => removeVariable(name)}
                   >
@@ -493,7 +508,7 @@ export default function ConfigPanel({
                 </div>
               );
             })}
-            <button type="button" className="btn btn-secondary env-var-add" onClick={addVariable}>
+            <button type="button" className="btn btn-secondary env-var-add" disabled={isLocked} onClick={addVariable}>
               Add variable
             </button>
           </div>
@@ -722,7 +737,7 @@ export default function ConfigPanel({
           role="radiogroup"
           aria-labelledby="test-depth-label"
           onKeyDown={(e) => {
-            if (!onDepthChange) return;
+            if (isLocked || !onDepthChange) return;
             handleRadioGroupKeyDown(e, depthValues, depth, onDepthChange, depthGroupRef);
           }}
         >
@@ -735,6 +750,7 @@ export default function ConfigPanel({
                 role="radio"
                 aria-checked={isSelected}
                 tabIndex={depthTabIndex(value, index)}
+                disabled={isLocked}
                 onClick={() => onDepthChange?.(value)}
                 className={`filter-chip ${isSelected ? 'filter-chip-active' : ''}`}
               >
@@ -760,6 +776,7 @@ export default function ConfigPanel({
               id="runner-concurrency"
               type="number"
               className="form-input"
+              disabled={isLocked}
               min={1}
               max={5}
               step={1}
@@ -777,6 +794,7 @@ export default function ConfigPanel({
               id="runner-delay"
               type="number"
               className="form-input"
+              disabled={isLocked}
               min={0}
               max={5000}
               step={100}
@@ -800,7 +818,7 @@ export default function ConfigPanel({
         <button
           type="button"
           onClick={onGeneratePlan}
-          disabled={loading || !config.path || hasAnyFormatError}
+          disabled={isLocked || !config.path || hasAnyFormatError}
           className="btn btn-primary config-cta-btn"
           title={hasAnyFormatError
             ? `Fix JSON formatting errors in: ${activeErrorTabs.map(t => t === 'body' ? 'Request Body' : t === 'headers' ? 'Headers' : 'Sample Response').join(', ')}`

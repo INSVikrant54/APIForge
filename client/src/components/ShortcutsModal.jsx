@@ -6,7 +6,7 @@ const SHORTCUT_ROWS = [
   ['Cmd/Ctrl + Enter', 'Generate test plan from ConfigPanel'],
   ['J / ArrowDown', 'Focus next test card'],
   ['K / ArrowUp', 'Focus previous test card'],
-  ['Enter', 'Inspect focused test / toggle details'],
+  ['Enter', 'Inspect focused failed test'],
   ['C', 'Copy POSIX cURL for focused test'],
   ['R', 'Re-run focused single test'],
   ['X', 'Toggle selection checkbox on focused test'],

@@ -43,7 +43,7 @@ export default function CommandPaletteModal({ isOpen, onClose, commands = [] }) 
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
       setActiveIndex((idx) => (filtered.length ? (idx - 1 + filtered.length) % filtered.length : 0));
-    } else if (event.key === 'Enter' && filtered[activeIndex]) {
+    } else if (event.key === 'Enter' && event.target === inputRef.current && filtered[activeIndex]) {
       event.preventDefault();
       const cmd = filtered[activeIndex];
       onClose();
