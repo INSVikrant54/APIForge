@@ -150,10 +150,23 @@
   var heroTryBtn = document.getElementById('hero-try-btn');
   if (heroTryBtn) {
     heroTryBtn.addEventListener('click', function () {
-      var runBtnEl = document.getElementById('sim-run');
-      if (runBtnEl) {
-        runBtnEl.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
-        setTimeout(function () { runBtnEl.focus({ preventScroll: true }); }, reducedMotion ? 0 : 120);
+      var workbenchEl = document.querySelector('.workbench');
+      var qtyInput = document.getElementById('inp-qty');
+      if (workbenchEl) {
+        var rect = workbenchEl.getBoundingClientRect();
+        var needsScroll = rect.top < 72 || rect.bottom > window.innerHeight;
+        if (needsScroll) {
+          workbenchEl.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+        }
+      }
+      if (typeof runWorkbenchWithFeedback === 'function') {
+        runWorkbenchWithFeedback(true);
+      }
+      if (qtyInput) {
+        setTimeout(function () {
+          qtyInput.focus({ preventScroll: true });
+          qtyInput.select();
+        }, reducedMotion ? 0 : 140);
       }
     });
   }
@@ -440,7 +453,27 @@
     }
   }
 
+  var runTimers = [];
+  var workbenchHighlightTimer = null;
+  var runSeq = 0;
+
+  function clearRunTimers() {
+    runSeq += 1;
+    while (runTimers.length) clearTimeout(runTimers.pop());
+  }
+
+  function highlightWorkbench() {
+    var wb = document.querySelector('.workbench');
+    if (!wb) return;
+    wb.classList.add('is-highlighted');
+    if (workbenchHighlightTimer) clearTimeout(workbenchHighlightTimer);
+    workbenchHighlightTimer = setTimeout(function () {
+      wb.classList.remove('is-highlighted');
+    }, reducedMotion ? 300 : 550);
+  }
+
   function renderWorkbench() {
+    clearRunTimers();
     currentCases = buildCases();
     if (!rowsEl) return;
     rowsEl.innerHTML = '';
@@ -552,14 +585,62 @@
     if (summaryPulseTimer) clearTimeout(summaryPulseTimer);
     summaryPulseTimer = setTimeout(function () {
       summaryEl.classList.remove('is-updated');
-    }, 150);
+    }, 550);
+  }
+
+  function runWorkbenchWithFeedback(withHighlight) {
+    renderWorkbench();
+    if (withHighlight) highlightWorkbench();
+    if (reducedMotion || !rowsEl) {
+      pulseSummary();
+      return;
+    }
+
+    var thisRun = runSeq;
+    var rowBtns = Array.prototype.slice.call(rowsEl.querySelectorAll('.sim-row'));
+    var casesSnapshot = currentCases.slice();
+    var passed = 0;
+    var failed = 0;
+    var review = 0;
+
+    if (summaryEl) summaryEl.textContent = 'Running ' + rowBtns.length + ' checks...';
+    rowBtns.forEach(function (btn, idx) {
+      var item = casesSnapshot[idx];
+      var badge = btn.querySelector('.badge');
+      var ms = btn.querySelector('.sim-ms');
+      if (!item) return;
+
+      btn.classList.add('is-checking');
+      if (badge) {
+        badge.className = 'badge badge-pending';
+        badge.textContent = 'CHECKING';
+      }
+      if (ms) ms.textContent = '...';
+
+      var settle = setTimeout(function () {
+        if (thisRun !== runSeq) return;
+        btn.classList.remove('is-checking');
+        if (badge) {
+          badge.className = 'badge ' + (item.status === 'PASS' ? 'badge-pass' : item.status === 'FAIL' ? 'badge-fail' : 'badge-warn');
+          badge.textContent = item.badge;
+        }
+        if (ms) ms.textContent = item.ms;
+        if (item.status === 'PASS') passed += 1;
+        else if (item.status === 'FAIL') failed += 1;
+        else review += 1;
+        if (idx === rowBtns.length - 1 && summaryEl) {
+          summaryEl.textContent = passed + ' passed · ' + failed + ' failed · ' + review + ' review';
+          pulseSummary();
+        }
+      }, (idx + 1) * 75);
+      runTimers.push(settle);
+    });
   }
 
   var runBtn = document.getElementById('sim-run');
   if (runBtn) {
     runBtn.addEventListener('click', function () {
-      renderWorkbench();
-      pulseSummary();
+      runWorkbenchWithFeedback(true);
     });
   }
 
