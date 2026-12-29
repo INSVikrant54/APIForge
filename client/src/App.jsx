@@ -19,6 +19,9 @@ import { useDemoMode } from './hooks/useDemoMode.js';
 export default function App() {
   const [currentTab, setCurrentTab] = useState('lab'); // 'lab' | 'history' | 'docs' | 'settings'
   const [health, setHealth] = useState(null);
+  const [healthNotice, setHealthNotice] = useState('hidden'); // 'hidden' | 'waking' | 'offline' | 'dismissed'
+  const [healthRetryToken, setHealthRetryToken] = useState(0);
+  const [pendingImport, setPendingImport] = useState(null);
   const [timeoutMs, setTimeoutMs] = useState(6000);
   const { theme, setTheme } = useTheme();
   const { aiSettings, apiKeyModalOpen, setApiKeyModalOpen, handleSaveAiSettings } = useAiSettings();
@@ -69,7 +72,80 @@ export default function App() {
     });
   };
 
-  useEffect(() => { fetchHealth().then(setHealth).catch(err => console.warn('Could not reach backend health route:', err.message)); }, []);
+  // Delayed (1200ms), bounded-retry (5s x 3), auto-dismiss health check notice.
+  useEffect(() => {
+    let cancelled = false;
+    let resolved = false;
+    let retries = 0;
+    let retryTimer = null;
+    const delayTimer = window.setTimeout(() => {
+      if (!cancelled && !resolved) {
+        setHealthNotice((prev) => (prev === 'dismissed' ? 'dismissed' : 'waking'));
+      }
+    }, 1200);
+
+    const attempt = () => {
+      fetchHealth()
+        .then((data) => {
+          if (cancelled) return;
+          resolved = true;
+          window.clearTimeout(delayTimer);
+          setHealth(data);
+          setHealthNotice('hidden');
+        })
+        .catch((err) => {
+          console.warn('Could not reach backend health route:', err.message);
+          if (cancelled) return;
+          if (retries < 3) {
+            retries += 1;
+            retryTimer = window.setTimeout(attempt, 5000);
+          } else {
+            window.clearTimeout(delayTimer);
+            setHealthNotice((prev) => (prev === 'dismissed' ? 'dismissed' : 'offline'));
+          }
+        });
+    };
+
+    attempt();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(delayTimer);
+      if (retryTimer) window.clearTimeout(retryTimer);
+    };
+  }, [healthRetryToken]);
+
+  const handleLoadDemoPreset = async (targetMode) => {
+    setPendingImport(null);
+    const ok = await handleToggleDemoMode(targetMode);
+    if (ok) await handleLoadDemo();
+  };
+
+  const handleDropSpecFile = (dropped) => {
+    if (!dropped?.type) return;
+    setPendingImport(dropped);
+    if (dropped.type === 'openapi') handleOpenApiImport();
+    else if (dropped.type === 'postman') handleOpenPostmanImport();
+  };
+
+  const handleOpenApiClick = () => {
+    setPendingImport(null);
+    handleOpenApiImport();
+  };
+
+  const handleOpenPostmanClick = () => {
+    setPendingImport(null);
+    handleOpenPostmanImport();
+  };
+
+  const handleBackFromHeader = () => {
+    setPendingImport(null);
+    handleBackToStart();
+  };
+
+  const handleRetryHealth = () => {
+    setHealthNotice('waking');
+    setHealthRetryToken((n) => n + 1);
+  };
 
   // Modal containment: keep keyboard focus inside the open dialog, lock page
   // scroll, and return focus to the trigger when it closes.
@@ -145,8 +221,9 @@ export default function App() {
           theme={theme}
           onChangeTheme={setTheme}
           showBack={currentTab === 'lab' && (Boolean(testSuite) || customRequestStarted || openApiImportOpen || postmanImportOpen || Boolean(batch))}
-          onBack={handleBackToStart}
+          onBack={handleBackFromHeader}
           targetPath={redactText(config.path || '', environmentSecrets(config))}
+          environmentName={config.environment || 'development'}
         />
 
         {banner && (
@@ -180,14 +257,14 @@ export default function App() {
               setPostmanImportOpen={setPostmanImportOpen}
               setExportModalOpen={setExportModalOpen}
               handleOpenBatchEntry={handleOpenBatchEntry}
-              handleBackToStart={handleBackToStart}
+              handleBackToStart={handleBackFromHeader}
               handleChooseOpenApiEndpoint={handleChooseOpenApiEndpoint}
               handleChooseOpenApiEndpoints={handleChooseOpenApiEndpoints}
               handleChoosePostmanRequest={handleChoosePostmanRequest}
-              handleLoadDemo={handleLoadDemo}
+              handleLoadDemo={() => { setPendingImport(null); return handleLoadDemo(); }}
               handleGeneratePlan={handleGeneratePlan}
-              handleOpenApiImport={handleOpenApiImport}
-              handleOpenPostmanImport={handleOpenPostmanImport}
+              handleOpenApiImport={handleOpenApiClick}
+              handleOpenPostmanImport={handleOpenPostmanClick}
               handleToggleSelect={handleToggleSelect}
               handleSelectAll={handleSelectAll}
               handleDeselectAll={handleDeselectAll}
@@ -205,6 +282,15 @@ export default function App() {
               progress={progress}
               handleCancelProgress={handleCancelProgress}
               handleDismissProgress={handleDismissProgress}
+              demoMode={demoMode}
+              onLoadDemoPreset={handleLoadDemoPreset}
+              recentRuns={recentRuns}
+              onResumeRun={handleLoadRecentRun}
+              pendingImport={pendingImport}
+              onDropSpecFile={handleDropSpecFile}
+              healthNotice={healthNotice}
+              onRetryHealth={handleRetryHealth}
+              onDismissHealth={() => setHealthNotice('dismissed')}
             />
           )}
 

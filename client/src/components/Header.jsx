@@ -15,9 +15,12 @@ export default function Header({
   onChangeTheme,
   showBack = false,
   onBack,
-  targetPath = ''
+  targetPath = '',
+  environmentName = 'development'
 }) {
   const isVulnerable = demoMode?.mode === 'vulnerable';
+  const isDemoContext = !customRequestActive && !importActive && targetPath.startsWith('/api/demo/');
+  const envPillLabel = isDemoContext ? 'Demo' : `Env: ${environmentName || 'development'}`;
   const contextLabel = importActive
     ? 'Importing API specification'
     : customRequestActive
@@ -36,7 +39,12 @@ export default function Header({
           </button>
         )}
         <div>
-          <h2 className="header-title">Test workspace</h2>
+          <div className="header-title-row">
+            <h2 className="header-title">Test workspace</h2>
+            <span className="header-env-pill" title={isDemoContext ? 'Built-in offline Order API sandbox' : `Active environment: ${environmentName || 'development'}`}>
+              {envPillLabel}
+            </span>
+          </div>
           <p className="header-subtitle" title={targetPath ? `${contextLabel} · ${targetPath}` : contextLabel}>
             {targetPath ? `${contextLabel} · ${targetPath}` : contextLabel}
           </p>

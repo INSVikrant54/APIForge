@@ -11,6 +11,7 @@ import {
   Check,
   Info
 } from 'lucide-react';
+import { generateCurlCommand } from '../../../server/utils/curlGenerator.js';
 
 const CATEGORY_LABELS = {
   happy_path: 'Happy path',
@@ -47,7 +48,12 @@ function TestCaseCard({
 
   const handleCopyCurl = (event) => {
     event?.stopPropagation();
-    const curl = result?.curl || `curl -X ${test.request?.method || 'POST'} "${test.request?.path || ''}" -d '${JSON.stringify(test.request?.body || {})}'`;
+    const curl = result?.curl || generateCurlCommand(
+      test.request?.method || 'POST',
+      test.request?.path || '',
+      test.request?.headers || {},
+      test.request?.body ?? null
+    );
     navigator.clipboard.writeText(curl);
     setCopiedCurl(true);
     window.setTimeout(() => setCopiedCurl(false), 2000);
