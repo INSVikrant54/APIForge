@@ -1,617 +1,906 @@
 (function () {
-  'use strict';
+  var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  var mqReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
-  function isReduced() {
-    return Boolean(mqReduced && mqReduced.matches);
+  function escapeHtml(text) {
+    return String(text)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
   }
 
-  /* ---- Utilities ---- */
-  function clearTimers(list) {
-    while (list.length) clearTimeout(list.pop());
+  function posixQuote(value) {
+    return "'" + String(value).replace(/'/g, "'\\''") + "'";
   }
 
-  function bindRoving(group, itemSelector, onActivate) {
+  /* Safe token-based highlighter (zero purple; escapes raw text before wrapping) */
+  function highlightCode(text, lang) {
+    var src = String(text || '');
+    if (lang === 'json') {
+      return escapeHtml(src).replace(
+        /("(\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?)/g,
+        function (match) {
+          if (match.charAt(0) === '"') {
+            return match.slice(-1) === ':'
+              ? '<span class="tok-key">' + match + '</span>'
+              : '<span class="tok-str">' + match + '</span>';
+          }
+          if (match === 'true' || match === 'false' || match === 'null') {
+            return '<span class="tok-kw">' + match + '</span>';
+          }
+          return '<span class="tok-num">' + match + '</span>';
+        }
+      );
+    }
+
+    if (lang === 'xml') {
+      return escapeHtml(src).replace(
+        /(&lt;\/?[\w:-]+|\/?&gt;|\b[\w:-]+=(?=&quot;|")|&quot;[^&]*&quot;|"[^"]*")/g,
+        function (match) {
+          if (match.indexOf('&lt;') === 0 || match === '&gt;' || match === '/&gt;') {
+            return '<span class="tok-kw">' + match + '</span>';
+          }
+          if (match.charAt(0) === '"' || match.indexOf('&quot;') === 0) {
+            return '<span class="tok-str">' + match + '</span>';
+          }
+          return '<span class="tok-key">' + match + '</span>';
+        }
+      );
+    }
+
+    if (lang === 'shell') {
+      return src.split('\n').map(function (line) {
+        if (/^\s*#/.test(line)) return '<span class="tok-com">' + escapeHtml(line) + '</span>';
+        return escapeHtml(line).replace(
+          /('[^']*'|\s--?[\w-]+|\b(?:curl|npm|node|apiforge|git|cd|export)\b)/g,
+          function (match) {
+            if (match.charAt(0) === "'") return '<span class="tok-str">' + match + '</span>';
+            if (match.trim().charAt(0) === '-') return '<span class="tok-key">' + match + '</span>';
+            return '<span class="tok-kw">' + match + '</span>';
+          }
+        );
+      }).join('\n');
+    }
+
+    if (lang === 'js' || lang === 'py') {
+      var kwRe = lang === 'js'
+        ? /\b(const|let|await|async|test|expect|process|env|return|true|false|null|JSON|stringify)\b/g
+        : /\b(import|def|assert|os|environ|get|json|loads|requests|post|timeout|True|False|None|in)\b/g;
+      var tokenRe = lang === 'py'
+        ? /(r?"""(?:[^"\\]|\\.|"(?!""))*"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b\d+(?:\.\d+)?\b|[a-zA-Z_]\w*)/g
+        : /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b\d+(?:\.\d+)?\b|[a-zA-Z_]\w*)/g;
+      return src.split('\n').map(function (line) {
+        if ((lang === 'js' && /^\s*\/\//.test(line)) || (lang === 'py' && /^\s*#/.test(line))) {
+          return '<span class="tok-com">' + escapeHtml(line) + '</span>';
+        }
+        return escapeHtml(line).replace(
+          tokenRe,
+          function (match) {
+            if (match.charAt(0) === '"' || match.charAt(0) === "'" || match.indexOf('r"""') === 0) {
+              return '<span class="tok-str">' + match + '</span>';
+            }
+            if (/^\d/.test(match)) {
+              return '<span class="tok-num">' + match + '</span>';
+            }
+            kwRe.lastIndex = 0;
+            return kwRe.test(match) ? '<span class="tok-kw">' + match + '</span>' : match;
+          }
+        );
+      }).join('\n');
+    }
+
+    return escapeHtml(src);
+  }
+
+  function updateSlidingIndicator(group) {
     if (!group) return;
-    group.addEventListener('keydown', function (e) {
-      var items = Array.prototype.slice.call(group.querySelectorAll(itemSelector));
-      var idx = items.indexOf(document.activeElement);
-      if (idx === -1) return;
-      var next = -1;
-      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (idx + 1) % items.length;
-      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (idx - 1 + items.length) % items.length;
-      else if (e.key === 'Home') next = 0;
-      else if (e.key === 'End') next = items.length - 1;
-      if (next === -1) return;
-      e.preventDefault();
-      items[next].focus();
-      onActivate(items[next]);
+    var indicator = group.querySelector('.sliding-indicator');
+    var active = group.querySelector('.is-active');
+    if (!indicator || !active) return;
+    group.style.setProperty('--ind-x', active.offsetLeft + 'px');
+    group.style.setProperty('--ind-w', active.offsetWidth + 'px');
+    group.style.setProperty('--ind-o', '1');
+  }
+
+  function initAllIndicators() {
+    document.querySelectorAll('[data-sliding]').forEach(updateSlidingIndicator);
+  }
+
+  window.addEventListener('resize', initAllIndicators);
+
+  /* Roving keyboard support for horizontal radio/tab groups */
+  function bindRovingKeys(selector) {
+    document.querySelectorAll(selector).forEach(function (group) {
+      group.addEventListener('keydown', function (e) {
+        var keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+        if (keys.indexOf(e.key) === -1) return;
+        var items = Array.prototype.slice.call(group.querySelectorAll('button'));
+        var idx = items.indexOf(document.activeElement);
+        if (idx === -1) return;
+        e.preventDefault();
+        var next = idx;
+        if (e.key === 'ArrowRight') next = (idx + 1) % items.length;
+        else if (e.key === 'ArrowLeft') next = (idx - 1 + items.length) % items.length;
+        else if (e.key === 'Home') next = 0;
+        else if (e.key === 'End') next = items.length - 1;
+        items[next].focus();
+        items[next].click();
+      });
     });
   }
 
-  /* ---- Sliding indicator (data-measured before data-animate) ---- */
-  var slidingGroups = Array.prototype.slice.call(document.querySelectorAll('[data-sliding]'));
-
-  function measureGroup(group) {
-    var active = group.querySelector('[aria-selected="true"], [aria-checked="true"]');
-    if (!active) return;
-    group.style.setProperty('--pill-x', active.offsetLeft + 'px');
-    group.style.setProperty('--pill-w', active.offsetWidth + 'px');
-    group.dataset.measured = '';
-  }
-
-  function updateGroup(group, animate) {
-    if (animate && !isReduced()) group.dataset.animate = '';
-    measureGroup(group);
-  }
-
-  if (typeof ResizeObserver === 'function') {
-    var ro = new ResizeObserver(function (entries) {
-      entries.forEach(function (entry) { measureGroup(entry.target); });
-    });
-    slidingGroups.forEach(function (g) { ro.observe(g); });
-  }
-  window.addEventListener('resize', function () {
-    slidingGroups.forEach(measureGroup);
-  });
-  if (document.fonts && document.fonts.ready) {
-    document.fonts.ready.then(function () {
-      slidingGroups.forEach(measureGroup);
-    });
-  }
-
-  /* ---- Theme toggle (preserves apiforge_docs_theme) ---- */
-  var themeToggle = document.getElementById('theme-toggle');
-  var themeMeta = document.querySelector('meta[name="theme-color"]');
-
-  function syncTheme() {
-    var light = document.documentElement.dataset.theme === 'light';
-    if (themeToggle) {
-      themeToggle.setAttribute('aria-checked', light ? 'true' : 'false');
-      themeToggle.setAttribute('aria-label', light ? 'Switch to dark theme' : 'Switch to light theme');
-    }
-    if (themeMeta) themeMeta.setAttribute('content', light ? '#eef2f7' : '#1c1c1c');
-  }
-
-  if (themeToggle) {
-    themeToggle.addEventListener('click', function () {
-      var nextLight = document.documentElement.dataset.theme !== 'light';
-      if (nextLight) document.documentElement.dataset.theme = 'light';
-      else delete document.documentElement.dataset.theme;
-      try { localStorage.setItem('apiforge_docs_theme', nextLight ? 'light' : 'dark'); } catch (e) {}
-      syncTheme();
-    });
-  }
-  syncTheme();
-
-  /* ---- Mobile nav drawer ---- */
-  var menuBtn = document.getElementById('nav-menu-btn');
+  /* =========================================================
+   * 0. Mobile Navigation Drawer
+   * ======================================================= */
+  var navMenuBtn = document.getElementById('nav-menu-btn');
   var mobileNav = document.getElementById('mobile-nav');
-
-  function setMenuOpen(open, restoreFocus) {
-    if (!menuBtn || !mobileNav) return;
-    menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    mobileNav.hidden = !open;
-    if (!open && restoreFocus) menuBtn.focus();
-  }
-
-  if (menuBtn && mobileNav) {
-    menuBtn.addEventListener('click', function () {
-      setMenuOpen(menuBtn.getAttribute('aria-expanded') !== 'true', false);
+  if (navMenuBtn && mobileNav) {
+    navMenuBtn.addEventListener('click', function () {
+      var open = navMenuBtn.getAttribute('aria-expanded') === 'true';
+      navMenuBtn.setAttribute('aria-expanded', open ? 'false' : 'true');
+      mobileNav.hidden = open;
     });
-    mobileNav.addEventListener('click', function (e) {
-      if (e.target.closest('a')) setMenuOpen(false, false);
+    mobileNav.querySelectorAll('a').forEach(function (link) {
+      link.addEventListener('click', function () {
+        navMenuBtn.setAttribute('aria-expanded', 'false');
+        mobileNav.hidden = true;
+      });
     });
   }
 
-  /* ---- Clipboard helper (1600ms success, manual fallback on failure) ---- */
-  function bindCopy(btn, getText, selectTargetEl, liveEl) {
-    if (!btn) return;
-    var timer = null;
-    var baseLabel = btn.textContent;
-    var baseAria = btn.getAttribute('aria-label') || baseLabel;
-
-    function reset() {
-      btn.classList.remove('is-copied', 'is-error');
-      btn.textContent = baseLabel;
-      btn.setAttribute('aria-label', baseAria);
-    }
-
-    function showFallback() {
-      clearTimeout(timer);
-      var target = typeof selectTargetEl === 'function' ? selectTargetEl() : selectTargetEl;
-      if (target && window.getSelection && document.createRange) {
-        var range = document.createRange();
-        range.selectNodeContents(target);
-        var sel = window.getSelection();
-        sel.removeAllRanges();
-        sel.addRange(range);
+  var heroTryBtn = document.getElementById('hero-try-btn');
+  if (heroTryBtn) {
+    heroTryBtn.addEventListener('click', function () {
+      var workbenchEl = document.querySelector('.workbench');
+      var qtyInput = document.getElementById('inp-qty');
+      if (workbenchEl) {
+        var rect = workbenchEl.getBoundingClientRect();
+        var needsScroll = rect.top < 72 || rect.bottom > window.innerHeight;
+        if (needsScroll) {
+          workbenchEl.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+        }
       }
-      btn.classList.remove('is-copied');
-      btn.classList.add('is-error');
-      btn.textContent = 'Select manually';
-      btn.setAttribute('aria-label', 'Copy failed. Select text manually.');
-      if (liveEl) liveEl.textContent = 'Copy failed. Select the highlighted text manually.';
-      timer = setTimeout(reset, 2400);
-    }
-
-    btn.addEventListener('click', function () {
-      var text = getText();
-      if (!navigator.clipboard || !navigator.clipboard.writeText) {
-        showFallback();
-        return;
+      if (typeof runWorkbenchWithFeedback === 'function') {
+        runWorkbenchWithFeedback(true);
       }
-      navigator.clipboard.writeText(text).then(function () {
-        clearTimeout(timer);
-        btn.classList.remove('is-error');
-        btn.classList.add('is-copied');
-        btn.textContent = 'Copied';
-        btn.setAttribute('aria-label', 'Copied');
-        if (liveEl) liveEl.textContent = 'Copied to clipboard.';
-        timer = setTimeout(reset, 1600);
-      }).catch(showFallback);
+      if (qtyInput) {
+        setTimeout(function () {
+          qtyInput.focus({ preventScroll: true });
+          qtyInput.select();
+        }, reducedMotion ? 0 : 140);
+      }
     });
   }
 
-  /* ---- Band 1: Verdict Gate (representative offline preview) ---- */
-  var gate = document.getElementById('gate');
-  var gateSend = document.getElementById('gate-send');
-  var gateModeNote = document.getElementById('gate-mode-note');
-  var gateReq = document.getElementById('gate-req');
-  var gateRes = document.getElementById('gate-res');
-  var gateJsonDetails = document.getElementById('gate-json-details');
-  var gateFullJson = document.getElementById('gate-full-json');
-  var gateExpect = document.getElementById('gate-expect');
-  var gateBadge = document.getElementById('gate-badge');
-  var gateVerdictBox = document.getElementById('gate-verdict-box');
-  var gatePacket = document.getElementById('rail-packet');
-  var gateLive = document.getElementById('gate-live');
-  var modeGroup = gate ? gate.querySelector('[role="radiogroup"][aria-labelledby="mode-label"]') : null;
-  var presetGroup = gate ? gate.querySelector('[role="radiogroup"][aria-labelledby="preset-label"]') : null;
+  /* =========================================================
+   * 1. Editable Hero Order API Workbench
+   * ======================================================= */
+  var ENV_URLS = {
+    local: { base: 'http://localhost:5000', path: '/api/demo/orders' },
+    staging: { base: 'https://staging.api.example.com', path: '/orders' }
+  };
 
-  var PRESET_QTY = { neg: -1, zero: 0, valid: 2 };
-  var gateMode = 'vulnerable';
-  var gatePreset = 'neg';
-  var gateRunId = 0;
-  var gateTimers = [];
+  var PRESETS = {
+    valid: { productId: '101', quantity: '2', unitPrice: '500' },
+    negative: { productId: '101', quantity: '-1', unitPrice: '500' },
+    string: { productId: '101', quantity: 'two', unitPrice: '500' },
+    zero: { productId: '101', quantity: '0', unitPrice: '500' }
+  };
 
-  function evaluateDemoOrder(mode, qty) {
-    var payload = { productId: 101, quantity: qty, unitPrice: 500 };
-    var expected = qty <= 0 ? 400 : 201;
-    var rejected = mode === 'safe' && qty <= 0;
-    var status = rejected ? 400 : 201;
-    var pass = status === expected;
-    var body = rejected
-      ? { error: 'Quantity must be greater than zero', field: 'quantity', received: qty }
-      : {
-          success: true,
-          message: 'Order created successfully',
-          order: {
-            orderId: 1001,
-            productId: 101,
-            quantity: qty,
-            unitPrice: 500,
-            totalPrice: Number((qty * 500).toFixed(2)),
-            status: 'created'
-          },
-          _demoMeta: mode === 'vulnerable' && qty <= 0
-            ? { processedInMode: 'vulnerable', note: 'Order created with invalid quantity <= 0 in Vulnerable mode.' }
-            : { processedInMode: mode }
-        };
-    return { payload: payload, expected: expected, status: status, pass: pass, body: body, rejected: rejected };
+  var mode = 'vulnerable';
+  var envTarget = 'local';
+  var reviewConfirmed = false;
+  var selectedIndex = 0;
+  var activeTab = 'diff';
+  var currentCases = [];
+
+  function parseInputValue(raw) {
+    var trimmed = String(raw == null ? '' : raw).trim();
+    if (trimmed === '') return '';
+    if (/^-?\d+(\.\d+)?$/.test(trimmed)) return Number(trimmed);
+    return trimmed;
   }
 
-  function gateCurl() {
-    var qty = PRESET_QTY[gatePreset];
-    var body = JSON.stringify({ productId: 101, quantity: qty, unitPrice: 500 });
-    return "curl -X 'POST' 'http://localhost:5000/api/demo/orders' \\\n  -H 'Content-Type: application/json' \\\n  -d '" + body + "'";
+  function evaluateOrderCase(id, name, body, backendMode, gated) {
+    if (gated && !reviewConfirmed) {
+      return {
+        id: id,
+        name: name,
+        ms: '--',
+        status: 'WARN',
+        badge: 'REVIEW',
+        body: body,
+        gated: true,
+        expectedStatus: 400,
+        explain: 'Ambiguous contract behavior stays paused behind requiresReview until confirmed.',
+        assertions: [{ check: 'requiresReview', expected: 'confirmed', actual: 'unconfirmed', ok: null }]
+      };
+    }
+
+    if (gated && reviewConfirmed) {
+      var actualGated = backendMode === 'safe' ? 400 : 201;
+      var okGated = actualGated === 400;
+      return {
+        id: id,
+        name: name,
+        ms: okGated ? '9ms' : '12ms',
+        status: okGated ? 'PASS' : 'FAIL',
+        badge: (okGated ? 'PASS · ' : 'FAIL · ') + actualGated,
+        body: body,
+        gated: true,
+        expectedStatus: 400,
+        explain: okGated
+          ? 'Confirmed expectation enforced: safe handler rejected taxExempt without exemption ID (400).'
+          : 'Confirmed expectation caught defect: vulnerable handler accepted taxExempt without verification (201).',
+        assertions: [{ check: 'status', expected: '400', actual: String(actualGated), ok: okGated }]
+      };
+    }
+
+    var qty = body.quantity;
+    var price = body.unitPrice;
+    var validQty = typeof qty === 'number' && Number.isFinite(qty) && qty > 0;
+    var validPrice = typeof price === 'number' && Number.isFinite(price) && price >= 0;
+    var isValidInput = validQty && validPrice;
+    var expectedStatus = isValidInput ? 201 : 400;
+
+    // Mirrors built-in vulnerable/safe demo behavior: vulnerable omits qty <= 0 and type checks.
+    var actualStatus = backendMode === 'safe' ? (isValidInput ? 201 : 400) : 201;
+    var passed = actualStatus === expectedStatus;
+    var computedTotal = (typeof qty === 'number' && typeof price === 'number')
+      ? Number((qty * price).toFixed(2))
+      : 'NaN';
+
+    var assertions = [
+      { check: 'status', expected: String(expectedStatus), actual: String(actualStatus), ok: passed }
+    ];
+
+    if (actualStatus === 201) {
+      assertions.push(
+        isValidInput
+          ? { check: 'body.order.totalPrice', expected: String(computedTotal), actual: String(computedTotal), ok: true }
+          : { check: 'body.order.totalPrice', expected: 'rejected', actual: String(computedTotal), ok: false }
+      );
+    }
+
+    var explain = passed
+      ? (isValidInput
+          ? 'Valid order returned 201 Created with totalPrice matching quantity * unitPrice.'
+          : 'Safe handler rejected invalid payload with 400 Bad Request.')
+      : ('Vulnerable handler accepted invalid input (qty: ' + JSON.stringify(qty) + ', unitPrice: ' + JSON.stringify(price) + ') and returned 201.');
+
+    return {
+      id: id,
+      name: name,
+      ms: passed ? (backendMode === 'safe' ? '8ms' : '14ms') : '11ms',
+      status: passed ? 'PASS' : 'FAIL',
+      badge: (passed ? 'PASS · ' : 'FAIL · ') + actualStatus,
+      body: body,
+      gated: false,
+      expectedStatus: expectedStatus,
+      explain: explain,
+      assertions: assertions
+    };
   }
 
-  function setPacket(pct, tone) {
-    if (!gatePacket) return;
-    gatePacket.style.setProperty('--pkt-x', String(pct));
-    gatePacket.textContent = String(PRESET_QTY[gatePreset]);
-    if (tone) gatePacket.dataset.tone = tone;
-    else delete gatePacket.dataset.tone;
+  var inpProduct = document.getElementById('inp-product');
+  var inpQty = document.getElementById('inp-qty');
+  var inpPrice = document.getElementById('inp-price');
+  var rowsEl = document.getElementById('sim-rows');
+  var inspBody = document.getElementById('sim-inspector-body');
+  var summaryEl = document.getElementById('sim-summary');
+
+  function getCustomBody() {
+    return {
+      productId: parseInputValue(inpProduct ? inpProduct.value : '101'),
+      quantity: parseInputValue(inpQty ? inpQty.value : '-1'),
+      unitPrice: parseInputValue(inpPrice ? inpPrice.value : '500')
+    };
   }
 
-  function renderGateIdle() {
-    if (!gate) return;
-    var qty = PRESET_QTY[gatePreset];
-    var expected = qty <= 0 ? 400 : 201;
-    gate.dataset.state = 'idle';
-    gate.dataset.mode = gateMode;
-    gate.dataset.preset = gatePreset;
-    delete gate.dataset.gate;
-    if (gateModeNote) {
-      gateModeNote.textContent = gateMode === 'vulnerable'
-        ? (qty <= 0 ? 'Accepts quantity: ' + qty + ' with HTTP 201 (intentional bug).' : 'Accepts valid quantity: ' + qty + ' with HTTP 201.')
-        : (qty <= 0 ? 'Rejects quantity: ' + qty + ' with HTTP 400.' : 'Accepts valid quantity: ' + qty + ' with HTTP 201.');
-    }
-    if (gateReq) gateReq.textContent = JSON.stringify({ productId: 101, quantity: qty, unitPrice: 500 }, null, 2);
-    if (gateExpect) gateExpect.textContent = 'Expected: ' + expected;
-    if (gateBadge) {
-      gateBadge.dataset.tone = 'idle';
-      gateBadge.classList.remove('is-stamped');
-      gateBadge.textContent = 'AWAITING';
-    }
-    if (gateVerdictBox) delete gateVerdictBox.dataset.tone;
-    if (gateRes) gateRes.textContent = 'Press "Send request" to preview validation.';
-    if (gateJsonDetails) {
-      gateJsonDetails.hidden = true;
-      gateJsonDetails.open = false;
-    }
-    if (gateFullJson) gateFullJson.textContent = '';
-    if (gateSend) {
-      gateSend.setAttribute('aria-disabled', 'false');
-      gateSend.textContent = 'Send request';
-    }
-    setPacket(8, null);
+  function buildCases() {
+    var custom = getCustomBody();
+    return [
+      evaluateOrderCase('custom', 'Your payload (qty: ' + JSON.stringify(custom.quantity) + ', price: ' + JSON.stringify(custom.unitPrice) + ')', custom, mode, false),
+      evaluateOrderCase('demo-001', 'Valid order (qty: 2, unitPrice: 500)', { productId: 101, quantity: 2, unitPrice: 500 }, mode, false),
+      evaluateOrderCase('demo-004', 'Negative quantity (qty: -1, unitPrice: 500)', { productId: 101, quantity: -1, unitPrice: 500 }, mode, false),
+      evaluateOrderCase('demo-009', 'Ambiguous tax rule (taxExempt: true)', { productId: 101, quantity: 2, unitPrice: 500, taxExempt: true }, mode, true)
+    ];
   }
 
-  function cancelGate(restoreFocus) {
-    gateRunId += 1;
-    clearTimers(gateTimers);
-    renderGateIdle();
-    if (restoreFocus && gateSend) gateSend.focus();
+  function buildCurl(item) {
+    // Matches server/utils/curlGenerator.js: POSIX single quotes + REDACTED_FOR_SECURITY
+    var target = ENV_URLS[envTarget];
+    return (
+      'curl -X ' + posixQuote('POST') + ' ' +
+      posixQuote(target.base + target.path) + ' \\\n' +
+      '  -H ' + posixQuote('Content-Type: application/json') + ' \\\n' +
+      '  -H ' + posixQuote('Authorization: REDACTED_FOR_SECURITY') + ' \\\n' +
+      '  -d ' + posixQuote(JSON.stringify(item.body))
+    );
   }
 
-  function settleGate(outcome, stamp) {
-    var tone = outcome.pass ? 'pass' : 'fail';
-    var statusText = outcome.status === 201 ? '201 Created' : '400 Bad Request';
-    gate.dataset.state = 'settled';
-    gate.dataset.gate = outcome.rejected ? 'closed' : (outcome.pass ? 'allow' : 'open');
-    setPacket(outcome.rejected ? 44 : 88, tone);
-    if (gateVerdictBox) gateVerdictBox.dataset.tone = tone;
-    if (gateBadge) {
-      gateBadge.dataset.tone = tone;
-      gateBadge.textContent = outcome.status + ' · ' + (outcome.pass ? 'PASS' : 'FAIL');
-      if (stamp && !isReduced()) {
-        gateBadge.classList.remove('is-stamped');
-        void gateBadge.offsetWidth;
-        gateBadge.classList.add('is-stamped');
-      }
-    }
-    if (gateRes) {
-      if (outcome.rejected) {
-        gateRes.textContent = [
-          statusText + ' · expected ' + outcome.expected,
-          'error: "Quantity must be greater than zero"',
-          'field: "quantity" · received: ' + outcome.payload.quantity,
-          'mode: "safe"'
-        ].join('\n');
+  function buildJest(item) {
+    // Matches client/src/utils/exportJest.js: TEST_API_BASE_URL
+    var target = ENV_URLS[envTarget];
+    var expected = item.expectedStatus || 400;
+    return (
+      "const BASE_URL = process.env.TEST_API_BASE_URL || '" + target.base + "';\n\n" +
+      'test(' + JSON.stringify(item.name) + ', async () => {\n' +
+      '  const res = await fetch(`${BASE_URL}' + target.path + '`, {\n' +
+      "    method: 'POST',\n" +
+      "    headers: { 'Content-Type': 'application/json' },\n" +
+      '    body: JSON.stringify(' + JSON.stringify(item.body) + ')\n' +
+      '  });\n' +
+      '  expect(res.status).toBe(' + expected + ');\n' +
+      '});'
+    );
+  }
+
+  function buildPytest(item) {
+    // Matches client/src/utils/exportPytest.js: TEST_API_BASE_URL + json.loads(r"""...""")
+    var target = ENV_URLS[envTarget];
+    var expected = item.expectedStatus || 400;
+    return (
+      'BASE_URL = os.environ.get("TEST_API_BASE_URL", "' + target.base + '")\n\n' +
+      'def test_' + item.id.replace(/[^a-zA-Z0-9_]/g, '_') + '():\n' +
+      '    payload = json.loads(r"""' + JSON.stringify(item.body) + '""")\n' +
+      '    res = requests.post(f"{BASE_URL}' + target.path + '", json=payload, timeout=10)\n' +
+      '    assert res.status_code == ' + expected
+    );
+  }
+
+  function buildPostman(item) {
+    // Matches client/src/utils/exportPostman.js: keeps {{var}} templates, strips literal secrets
+    var target = ENV_URLS[envTarget];
+    return JSON.stringify({
+      info: {
+        name: 'APIForge Verification Suite',
+        schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'
+      },
+      item: [{
+        name: item.name,
+        request: {
+          method: 'POST',
+          header: [
+            { key: 'Content-Type', value: 'application/json' },
+            { key: 'Authorization', value: 'Bearer {{apiToken}}' }
+          ],
+          url: { raw: '{{baseUrl}}' + target.path },
+          body: { mode: 'raw', raw: JSON.stringify(item.body) }
+        }
+      }],
+      variable: [{ key: 'baseUrl', value: target.base, type: 'string' }]
+    }, null, 2);
+  }
+
+  function currentInspectorText() {
+    var item = currentCases[selectedIndex];
+    if (!item) return '';
+    if (activeTab === 'curl') return buildCurl(item);
+    if (activeTab === 'jest') return buildJest(item);
+    if (activeTab === 'pytest') return buildPytest(item);
+    if (activeTab === 'postman') return buildPostman(item);
+    return item.assertions.map(function (a) {
+      return a.check + ': expected ' + a.expected + ', actual ' + a.actual;
+    }).join('\n');
+  }
+
+  function renderInspector(animateSwap) {
+    var item = currentCases[selectedIndex];
+    if (!item || !inspBody) return;
+
+    var paint = function () {
+      if (activeTab === 'diff') {
+        var rows = item.assertions.map(function (a) {
+          var badgeClass = a.ok === true ? 'badge-pass' : a.ok === false ? 'badge-fail' : 'badge-warn';
+          var actualClass = a.ok === true ? 'diff-actual-pass' : a.ok === false ? 'diff-actual-fail' : 'diff-actual-warn';
+          var verdict = a.ok === true ? 'PASS' : a.ok === false ? 'FAIL' : 'REVIEW';
+          return (
+            '<div class="diff-item">' +
+            '<span class="diff-check">' + escapeHtml(a.check) + '</span>' +
+            '<span class="badge ' + badgeClass + '">' + verdict + '</span>' +
+            '<div class="diff-values">' +
+            '<span>expected: <strong class="diff-expected">' + escapeHtml(a.expected) + '</strong></span>' +
+            '<span>actual: <strong class="' + actualClass + '">' + escapeHtml(a.actual) + '</strong></span>' +
+            '</div>' +
+            '</div>'
+          );
+        }).join('');
+
+        var reviewHtml = '';
+        if (item.gated) {
+          reviewHtml =
+            '<div class="review-action">' +
+            '<span>' + (reviewConfirmed
+              ? 'Expectation confirmed &mdash; included in deterministic suite.'
+              : 'Gated behind <code>requiresReview</code> until confirmed.') + '</span>' +
+            '<button type="button" id="confirm-review-btn" class="btn-run' + (reviewConfirmed ? '' : ' btn-run-accent') + '">' +
+            (reviewConfirmed ? 'Reset to review' : 'Confirm expectation (400)') +
+            '</button>' +
+            '</div>';
+        }
+
+        inspBody.innerHTML =
+          '<div class="diff-list">' + rows + '</div>' +
+          '<p class="insp-explain">' + escapeHtml(item.explain) + '</p>' +
+          reviewHtml;
+
+        var confirmBtn = document.getElementById('confirm-review-btn');
+        if (confirmBtn) {
+          confirmBtn.addEventListener('click', function () {
+            reviewConfirmed = !reviewConfirmed;
+            renderWorkbench();
+          });
+        }
       } else {
-        var o = outcome.body.order;
-        var summaryLine = outcome.pass
-          ? 'Valid order accepted'
-          : 'Invalid quantity accepted';
-        gateRes.textContent = [
-          statusText + ' · expected ' + outcome.expected,
-          summaryLine,
-          'orderId: ' + o.orderId + ' · totalPrice: ' + o.totalPrice,
-          'mode: "' + outcome.body._demoMeta.processedInMode + '"'
-        ].join('\n');
+        var lang = activeTab === 'curl' ? 'shell' : activeTab === 'jest' ? 'js' : activeTab === 'pytest' ? 'py' : 'json';
+        var snippet = activeTab === 'curl'
+          ? buildCurl(item)
+          : activeTab === 'jest'
+            ? buildJest(item)
+            : activeTab === 'pytest'
+              ? buildPytest(item)
+              : buildPostman(item);
+        inspBody.innerHTML = '<pre class="insp-code">' + highlightCode(snippet, lang) + '</pre>';
       }
-    }
-    if (gateFullJson) gateFullJson.textContent = JSON.stringify(outcome.body, null, 2);
-    if (gateJsonDetails) gateJsonDetails.hidden = false;
-    if (gateSend) {
-      gateSend.setAttribute('aria-disabled', 'false');
-      gateSend.textContent = 'Send again';
-    }
-    if (gateLive) {
-      var verb = outcome.rejected ? 'rejected' : 'accepted';
-      gateLive.textContent = 'Simulation result: ' + (outcome.pass ? 'PASS' : 'FAIL') + '. ' +
-        (gateMode === 'safe' ? 'Safe' : 'Vulnerable') + ' mode ' + verb +
-        ' quantity ' + outcome.payload.quantity + ' with HTTP ' + outcome.status + '.';
+      inspBody.classList.remove('is-swapping');
+    };
+
+    if (animateSwap && !reducedMotion) {
+      inspBody.classList.add('is-swapping');
+      setTimeout(paint, 70);
+    } else {
+      paint();
     }
   }
 
-  function runGate() {
-    if (!gate || !gateSend) return;
-    if (gateSend.getAttribute('aria-disabled') === 'true') return;
-    gateRunId += 1;
-    var token = gateRunId;
-    clearTimers(gateTimers);
+  var runTimers = [];
+  var workbenchHighlightTimer = null;
+  var runSeq = 0;
 
-    var outcome = evaluateDemoOrder(gateMode, PRESET_QTY[gatePreset]);
-    if (isReduced()) {
-      settleGate(outcome, false);
+  function clearRunTimers() {
+    runSeq += 1;
+    while (runTimers.length) clearTimeout(runTimers.pop());
+  }
+
+  function highlightWorkbench() {
+    var wb = document.querySelector('.workbench');
+    if (!wb) return;
+    wb.classList.add('is-highlighted');
+    if (workbenchHighlightTimer) clearTimeout(workbenchHighlightTimer);
+    workbenchHighlightTimer = setTimeout(function () {
+      wb.classList.remove('is-highlighted');
+    }, reducedMotion ? 300 : 550);
+  }
+
+  function renderWorkbench() {
+    clearRunTimers();
+    currentCases = buildCases();
+    if (!rowsEl) return;
+    rowsEl.innerHTML = '';
+
+    var passed = 0;
+    var failed = 0;
+    var review = 0;
+
+    currentCases.forEach(function (item, idx) {
+      if (item.status === 'PASS') passed += 1;
+      else if (item.status === 'FAIL') failed += 1;
+      else review += 1;
+
+      var badgeClass = item.status === 'PASS' ? 'badge-pass' : item.status === 'FAIL' ? 'badge-fail' : 'badge-warn';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sim-row' + (idx === selectedIndex ? ' is-selected' : '');
+      btn.setAttribute('role', 'option');
+      btn.setAttribute('aria-selected', idx === selectedIndex ? 'true' : 'false');
+      btn.innerHTML =
+        '<span class="sim-id">' + escapeHtml(item.id) + '</span>' +
+        '<span class="sim-name">' + escapeHtml(item.name) + '</span>' +
+        '<span class="sim-ms">' + escapeHtml(item.ms) + '</span>' +
+        '<span class="badge ' + badgeClass + '">' + escapeHtml(item.badge) + '</span>';
+
+      btn.addEventListener('click', function () {
+        selectedIndex = idx;
+        rowsEl.querySelectorAll('.sim-row').forEach(function (el, i) {
+          el.classList.toggle('is-selected', i === idx);
+          el.setAttribute('aria-selected', i === idx ? 'true' : 'false');
+        });
+        renderInspector(true);
+      });
+
+      rowsEl.appendChild(btn);
+    });
+
+    if (summaryEl) {
+      summaryEl.textContent = passed + ' passed · ' + failed + ' failed · ' + review + ' review';
+    }
+    renderInspector(false);
+  }
+
+  var modeBtns = document.querySelectorAll('.mode-btn');
+  modeBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      mode = btn.getAttribute('data-mode') || 'vulnerable';
+      modeBtns.forEach(function (other) {
+        var active = other === btn;
+        other.classList.toggle('is-active', active);
+        other.setAttribute('aria-checked', active ? 'true' : 'false');
+      });
+      updateSlidingIndicator(btn.parentElement);
+      renderWorkbench();
+    });
+  });
+
+  var envBtns = document.querySelectorAll('.env-btn');
+  envBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      envTarget = btn.getAttribute('data-env') || 'local';
+      envBtns.forEach(function (other) {
+        var active = other === btn;
+        other.classList.toggle('is-active', active);
+        other.setAttribute('aria-checked', active ? 'true' : 'false');
+      });
+      updateSlidingIndicator(btn.parentElement);
+      renderInspector(true);
+    });
+  });
+
+  var presetBtns = document.querySelectorAll('[data-preset]');
+  presetBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var key = btn.getAttribute('data-preset');
+      var preset = PRESETS[key];
+      if (!preset) return;
+      if (inpProduct) inpProduct.value = preset.productId;
+      if (inpQty) inpQty.value = preset.quantity;
+      if (inpPrice) inpPrice.value = preset.unitPrice;
+      presetBtns.forEach(function (b) { b.classList.toggle('is-active', b === btn); });
+      selectedIndex = 0;
+      renderWorkbench();
+    });
+  });
+
+  [inpProduct, inpQty, inpPrice].forEach(function (el) {
+    if (!el) return;
+    el.addEventListener('input', function () {
+      presetBtns.forEach(function (b) { b.classList.remove('is-active'); });
+      selectedIndex = 0;
+      renderWorkbench();
+    });
+  });
+
+  var payloadForm = document.getElementById('payload-form');
+  if (payloadForm) {
+    payloadForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      selectedIndex = 0;
+      renderWorkbench();
+    });
+  }
+
+  var summaryPulseTimer = null;
+  function pulseSummary() {
+    if (!summaryEl || reducedMotion) return;
+    summaryEl.classList.add('is-updated');
+    if (summaryPulseTimer) clearTimeout(summaryPulseTimer);
+    summaryPulseTimer = setTimeout(function () {
+      summaryEl.classList.remove('is-updated');
+    }, 550);
+  }
+
+  function runWorkbenchWithFeedback(withHighlight) {
+    renderWorkbench();
+    if (withHighlight) highlightWorkbench();
+    if (reducedMotion || !rowsEl) {
+      pulseSummary();
       return;
     }
 
-    gate.dataset.state = 'running';
-    delete gate.dataset.gate;
-    gateSend.setAttribute('aria-disabled', 'true');
-    gateSend.textContent = 'Simulating…';
-    if (gateVerdictBox) delete gateVerdictBox.dataset.tone;
-    if (gateBadge) {
-      gateBadge.dataset.tone = 'idle';
-      gateBadge.classList.remove('is-stamped');
-      gateBadge.textContent = 'RUNNING…';
-    }
-    if (gateRes) gateRes.textContent = 'Checking trust boundary and assertion…';
-    if (gateJsonDetails) {
-      gateJsonDetails.hidden = true;
-      gateJsonDetails.open = false;
-    }
-    setPacket(8, null);
+    var thisRun = runSeq;
+    var rowBtns = Array.prototype.slice.call(rowsEl.querySelectorAll('.sim-row'));
+    var casesSnapshot = currentCases.slice();
+    var passed = 0;
+    var failed = 0;
+    var review = 0;
 
-    gateTimers.push(setTimeout(function () {
-      if (token !== gateRunId) return;
-      setPacket(44, null);
-    }, 15));
+    if (summaryEl) summaryEl.textContent = 'Running ' + rowBtns.length + ' checks...';
+    rowBtns.forEach(function (btn, idx) {
+      var item = casesSnapshot[idx];
+      var badge = btn.querySelector('.badge');
+      var ms = btn.querySelector('.sim-ms');
+      if (!item) return;
 
-    gateTimers.push(setTimeout(function () {
-      if (token !== gateRunId) return;
-      gate.dataset.gate = outcome.rejected ? 'closed' : (outcome.pass ? 'allow' : 'open');
-      if (outcome.rejected) setPacket(46, 'pass');
-      else setPacket(88, outcome.pass ? 'pass' : 'fail');
-    }, 110));
+      btn.classList.add('is-checking');
+      if (badge) {
+        badge.className = 'badge badge-pending';
+        badge.textContent = 'CHECKING';
+      }
+      if (ms) ms.textContent = '...';
 
-    gateTimers.push(setTimeout(function () {
-      if (token !== gateRunId) return;
-      if (outcome.rejected) setPacket(44, 'pass');
-    }, 175));
-
-    gateTimers.push(setTimeout(function () {
-      if (token !== gateRunId) return;
-      settleGate(outcome, true);
-    }, 240));
-  }
-
-  function setPressedAttr(btn, down) {
-    if (!btn) return;
-    if (down) btn.dataset.pressed = '';
-    else delete btn.dataset.pressed;
-  }
-
-  function bindTactile(btn) {
-    if (!btn) return;
-    btn.addEventListener('pointerdown', function () { setPressedAttr(btn, true); });
-    ['pointerup', 'pointercancel', 'pointerleave', 'blur'].forEach(function (evt) {
-      btn.addEventListener(evt, function () { setPressedAttr(btn, false); });
-    });
-    btn.addEventListener('keydown', function (e) {
-      if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) setPressedAttr(btn, true);
-    });
-    btn.addEventListener('keyup', function (e) {
-      if (e.key === ' ' || e.key === 'Enter') setPressedAttr(btn, false);
+      var settle = setTimeout(function () {
+        if (thisRun !== runSeq) return;
+        btn.classList.remove('is-checking');
+        if (badge) {
+          badge.className = 'badge ' + (item.status === 'PASS' ? 'badge-pass' : item.status === 'FAIL' ? 'badge-fail' : 'badge-warn');
+          badge.textContent = item.badge;
+        }
+        if (ms) ms.textContent = item.ms;
+        if (item.status === 'PASS') passed += 1;
+        else if (item.status === 'FAIL') failed += 1;
+        else review += 1;
+        if (idx === rowBtns.length - 1 && summaryEl) {
+          summaryEl.textContent = passed + ' passed · ' + failed + ' failed · ' + review + ' review';
+          pulseSummary();
+        }
+      }, (idx + 1) * 75);
+      runTimers.push(settle);
     });
   }
 
-  bindTactile(gateSend);
-  if (gateSend) gateSend.addEventListener('click', runGate);
-
-  function selectMode(btn, autoRunIfSettled) {
-    var next = btn.getAttribute('data-mode');
-    var wasSettled = gate && gate.dataset.state === 'settled';
-    var wasRunning = gate && gate.dataset.state === 'running';
-    gateMode = next;
-    modeGroup.querySelectorAll('[role="radio"]').forEach(function (el) {
-      var active = el === btn;
-      el.setAttribute('aria-checked', active ? 'true' : 'false');
-      el.tabIndex = active ? 0 : -1;
+  var runBtn = document.getElementById('sim-run');
+  if (runBtn) {
+    runBtn.addEventListener('click', function () {
+      runWorkbenchWithFeedback(true);
     });
-    updateGroup(modeGroup, true);
-    if (wasRunning) {
-      cancelGate(false);
-    } else if (autoRunIfSettled && wasSettled) {
-      renderGateIdle();
-      runGate();
-    } else {
-      renderGateIdle();
-    }
   }
 
-  if (modeGroup) {
-    modeGroup.querySelectorAll('[role="radio"]').forEach(function (btn) {
-      btn.addEventListener('click', function () { selectMode(btn, true); });
+  var inspTabs = document.querySelectorAll('.insp-tab');
+  inspTabs.forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      activeTab = tab.getAttribute('data-tab') || 'diff';
+      inspTabs.forEach(function (other) {
+        var active = other === tab;
+        other.classList.toggle('is-active', active);
+        other.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      updateSlidingIndicator(tab.parentElement);
+      renderInspector(true);
     });
-    bindRoving(modeGroup, '[role="radio"]', function (btn) { selectMode(btn, true); });
-  }
+  });
 
-  function selectPreset(btn) {
-    gatePreset = btn.getAttribute('data-preset') || 'neg';
-    presetGroup.querySelectorAll('[role="radio"]').forEach(function (el) {
-      var active = el === btn;
-      el.setAttribute('aria-checked', active ? 'true' : 'false');
-      el.tabIndex = active ? 0 : -1;
-    });
-    cancelGate(false);
-  }
-
-  if (presetGroup) {
-    presetGroup.querySelectorAll('[role="radio"]').forEach(function (btn) {
-      btn.addEventListener('click', function () { selectPreset(btn); });
-    });
-    bindRoving(presetGroup, '[role="radio"]', selectPreset);
-  }
-
-  bindCopy(document.getElementById('gate-curl-copy'), gateCurl, gateReq, gateLive);
-
-  /* ---- Band 3: Honest 2-Phase NDJSON Stream Preview ---- */
-  var streamCard = document.getElementById('stream-card');
-  var streamToggle = document.getElementById('stream-toggle');
-  var streamPhase = document.getElementById('stream-phase');
-  var streamEta = document.getElementById('stream-eta');
-  var streamBar = document.getElementById('stream-bar');
-  var streamBarFill = document.getElementById('stream-bar-fill');
-  var streamLog = document.getElementById('stream-log');
-  var streamLive = document.getElementById('stream-live');
-  var depthGroup = streamCard ? streamCard.querySelector('[role="radiogroup"]') : null;
+  /* =========================================================
+   * 2. Depth & NDJSON Stream Simulator (matches depthConfig.js!)
+   *    Math.ceil(targetMax / 15): quick=1, standard=2, deep=3
+   * ======================================================= */
+  var DEPTH_SPECS = {
+    quick: { label: 'Quick', range: '8–12', chunks: 1, tests: 10, deduped: 0, failIdx: [2, 6] },
+    standard: { label: 'Standard', range: '18–22', chunks: 2, tests: 20, deduped: 3, failIdx: [3, 8, 15] },
+    deep: { label: 'Deep', range: '35–42', chunks: 3, tests: 38, deduped: 7, failIdx: [4, 11, 19, 27, 33] }
+  };
 
   var streamDepth = 'standard';
   var streamRunId = 0;
   var streamTimers = [];
+  var streamClockId = null;
 
-  var STREAM_LINES = [
-    { at: 400, phase: 'generating', line: '{"phase":"generate","event":"proposal","id":"p1","category":"happy_path"}' },
-    { at: 800, phase: 'generating', line: '{"phase":"generate","event":"proposal","id":"p2","category":"boundary"}' },
-    { at: 1200, phase: 'generating', line: '{"phase":"generate","event":"proposal","id":"p3","category":"business_rule"}' },
-    { at: 1600, phase: 'executing', line: '{"phase":"generate","event":"complete","depth":"DEPTH"}' },
-    { at: 2000, phase: 'executing', pct: 33, eta: '1.0s', line: '{"phase":"execute","event":"case","id":"p1","status":201,"verdict":"PASS"}' },
-    { at: 2500, phase: 'executing', pct: 67, eta: '0.5s', line: '{"phase":"execute","event":"case","id":"p2","status":201,"verdict":"FAIL"}' },
-    { at: 3000, phase: 'complete', pct: 100, eta: '0.0s', line: '{"phase":"execute","event":"complete","passed":1,"failed":1,"errors":0}' }
-  ];
+  var streamPhase = document.getElementById('stream-phase');
+  var streamClock = document.getElementById('stream-clock');
+  var streamFill = document.getElementById('stream-progress-fill');
+  var streamBar = document.getElementById('stream-progressbar');
+  var streamEta = document.getElementById('stream-eta');
+  var streamCounts = document.getElementById('stream-counts');
+  var streamLog = document.getElementById('stream-log');
+  var streamStartBtn = document.getElementById('stream-start');
+  var streamCancelBtn = document.getElementById('stream-cancel');
 
-  function resetStream() {
-    streamRunId += 1;
-    clearTimers(streamTimers);
-    if (!streamCard) return;
-    streamCard.dataset.phase = 'idle';
-    if (streamToggle) streamToggle.textContent = 'Play preview';
-    if (streamPhase) streamPhase.textContent = 'Phase: Idle';
-    if (streamEta) streamEta.textContent = 'ETA: —';
-    if (streamBar) {
-      streamBar.classList.remove('is-indeterminate');
-      streamBar.setAttribute('aria-valuenow', '0');
+  function stopStreamTimers() {
+    while (streamTimers.length) clearTimeout(streamTimers.pop());
+    if (streamClockId) {
+      clearInterval(streamClockId);
+      streamClockId = null;
     }
-    if (streamBarFill) streamBarFill.style.setProperty('--progress', '0');
-    if (streamLog) streamLog.textContent = 'Press "Play preview" to inspect both streaming phases.';
   }
 
-  function startStream() {
-    if (!streamCard) return;
-    streamRunId += 1;
-    var token = streamRunId;
-    clearTimers(streamTimers);
+  function appendStreamLine(obj) {
+    if (!streamLog) return;
+    streamLog.textContent += JSON.stringify(obj) + '\n';
+    streamLog.scrollTop = streamLog.scrollHeight;
+  }
 
-    if (isReduced()) {
-      streamCard.dataset.phase = 'complete';
-      if (streamToggle) streamToggle.textContent = 'Replay preview';
-      if (streamPhase) streamPhase.textContent = 'Phase: Complete (' + streamDepth + ')';
-      if (streamEta) streamEta.textContent = 'Illustrative ETA: 0.0s';
-      if (streamBar) {
-        streamBar.classList.remove('is-indeterminate');
-        streamBar.setAttribute('aria-valuenow', '100');
-      }
-      if (streamBarFill) streamBarFill.style.setProperty('--progress', '1');
-      if (streamLog) {
-        streamLog.textContent = STREAM_LINES.map(function (s) {
-          return s.line.replace('DEPTH', streamDepth);
-        }).join('\n');
-      }
-      if (streamLive) streamLive.textContent = 'Preview complete.';
-      return;
-    }
-
-    var buf = [];
-    streamCard.dataset.phase = 'generating';
-    if (streamToggle) streamToggle.textContent = 'Stop preview';
-    if (streamPhase) streamPhase.textContent = 'Phase 1: Generation (' + streamDepth + ')';
-    if (streamEta) streamEta.textContent = 'ETA: — (generation phase)';
-    if (streamBar) {
-      streamBar.classList.add('is-indeterminate');
+  function setIndeterminate(on) {
+    if (!streamBar || !streamFill) return;
+    streamBar.classList.toggle('is-indeterminate', on);
+    if (on) {
+      streamFill.style.transform = '';
       streamBar.removeAttribute('aria-valuenow');
     }
-    if (streamLog) streamLog.textContent = '';
-    if (streamLive) streamLive.textContent = 'Generation phase started. No ETA shown.';
+  }
 
-    STREAM_LINES.forEach(function (step) {
-      streamTimers.push(setTimeout(function () {
-        if (token !== streamRunId) return;
-        buf.push(step.line.replace('DEPTH', streamDepth));
-        if (streamLog) {
-          streamLog.textContent = buf.join('\n');
-          streamLog.scrollTop = streamLog.scrollHeight;
-        }
-        if (step.phase === 'executing' && streamCard.dataset.phase !== 'executing') {
-          streamCard.dataset.phase = 'executing';
-          if (streamPhase) streamPhase.textContent = 'Phase 2: Execution (' + streamDepth + ')';
-          if (streamEta) streamEta.textContent = 'Illustrative ETA: measuring…';
-          if (streamBar) {
-            streamBar.classList.remove('is-indeterminate');
-            streamBar.setAttribute('aria-valuenow', '0');
-          }
-          if (streamBarFill) streamBarFill.style.setProperty('--progress', '0');
-          if (streamLive) streamLive.textContent = 'Execution phase started.';
-        }
-        if (typeof step.pct === 'number') {
-          if (streamBar) streamBar.setAttribute('aria-valuenow', String(step.pct));
-          if (streamBarFill) streamBarFill.style.setProperty('--progress', String(step.pct / 100));
-          if (streamEta) streamEta.textContent = 'Illustrative ETA: ' + step.eta;
-        }
-        if (step.phase === 'complete') {
-          streamCard.dataset.phase = 'complete';
-          if (streamPhase) streamPhase.textContent = 'Phase: Complete (' + streamDepth + ')';
-          if (streamToggle) streamToggle.textContent = 'Replay preview';
-          if (streamLive) streamLive.textContent = 'Preview complete.';
-        }
-      }, step.at));
+  function setStreamProgress(pct) {
+    setIndeterminate(false);
+    var clamped = Math.max(0, Math.min(100, pct));
+    if (streamFill) streamFill.style.transform = 'scaleX(' + (clamped / 100) + ')';
+    if (streamBar) streamBar.setAttribute('aria-valuenow', String(Math.round(clamped)));
+  }
+
+  function resetStreamIdle() {
+    var spec = DEPTH_SPECS[streamDepth];
+    if (streamPhase) {
+      streamPhase.textContent = 'Ready — ' + spec.label + ' targets ' + spec.range + ' cases across ' + spec.chunks + (spec.chunks === 1 ? ' chunk' : ' chunks');
+    }
+    if (streamClock) streamClock.textContent = '0.0s';
+    if (streamEta) streamEta.textContent = 'ETA: — (no ETA during AI generation)';
+    if (streamCounts) streamCounts.textContent = '0 passed · 0 failed · 0 deduped';
+    setStreamProgress(0);
+    if (streamLog) {
+      streamLog.classList.add('is-idle');
+      streamLog.innerHTML = '<span class="tok-com">' +
+        escapeHtml('// Click "Simulate run" to replay NDJSON events for ' + spec.label + ' (' + spec.chunks + (spec.chunks === 1 ? ' chunk' : ' chunks') + ')') +
+        '</span>\n';
+    }
+    if (streamStartBtn) streamStartBtn.disabled = false;
+    if (streamCancelBtn) streamCancelBtn.disabled = true;
+  }
+
+  function startStreamSim() {
+    stopStreamTimers();
+    streamRunId += 1;
+    var thisRun = streamRunId;
+    var spec = DEPTH_SPECS[streamDepth];
+    var startedAt = Date.now();
+    var stepMs = reducedMotion ? 10 : 140;
+
+    if (streamLog) {
+      streamLog.classList.remove('is-idle');
+      streamLog.textContent = '';
+    }
+    if (streamStartBtn) streamStartBtn.disabled = true;
+    if (streamCancelBtn) streamCancelBtn.disabled = false;
+    setIndeterminate(true);
+
+    streamClockId = setInterval(function () {
+      if (thisRun !== streamRunId) return;
+      if (streamClock) streamClock.textContent = ((Date.now() - startedAt) / 1000).toFixed(1) + 's';
+    }, 100);
+
+    appendStreamLine({ type: 'start', depth: streamDepth, totalChunks: spec.chunks, target: spec.range });
+    var t = 0;
+    var foundSoFar = 0;
+    var chunkSize = Math.ceil((spec.tests + spec.deduped) / spec.chunks);
+
+    for (var c = 1; c <= spec.chunks; c += 1) {
+      (function (chunkIdx) {
+        t += stepMs;
+        streamTimers.push(setTimeout(function () {
+          if (thisRun !== streamRunId) return;
+          if (streamPhase) streamPhase.textContent = 'Phase 1/2 · Chunk ' + chunkIdx + '/' + spec.chunks + ' (' + foundSoFar + ' found)';
+          if (streamEta) streamEta.textContent = 'ETA: — (AI latency unpredictable)';
+          appendStreamLine({ type: 'chunk_start', chunkIndex: chunkIdx, totalChunks: spec.chunks });
+        }, t));
+
+        t += stepMs * 2;
+        streamTimers.push(setTimeout(function () {
+          if (thisRun !== streamRunId) return;
+          foundSoFar += chunkSize;
+          if (streamPhase) streamPhase.textContent = 'Phase 1/2 · Chunk ' + chunkIdx + '/' + spec.chunks + ' done (' + foundSoFar + ' found)';
+          appendStreamLine({ type: 'chunk_done', chunkIndex: chunkIdx, totalSoFar: foundSoFar, elapsedMs: Date.now() - startedAt });
+        }, t));
+      })(c);
+    }
+
+    t += stepMs * 2;
+    streamTimers.push(setTimeout(function () {
+      if (thisRun !== streamRunId) return;
+      if (streamPhase) streamPhase.textContent = 'Deduplicated ' + spec.deduped + ' overlap(s) · Phase 2/2 starting';
+      if (streamCounts) streamCounts.textContent = '0 passed · 0 failed · ' + spec.deduped + ' deduped';
+      appendStreamLine({ type: 'dedupe', beforeCount: foundSoFar, afterCount: spec.tests, deduplicatedCount: spec.deduped });
+      setStreamProgress(0);
+    }, t));
+
+    var passed = 0;
+    var failed = 0;
+    var shownTests = Math.min(spec.tests, 8);
+    var testGap = reducedMotion ? 10 : 170;
+
+    for (var i = 1; i <= shownTests; i += 1) {
+      (function (idx) {
+        t += testGap;
+        streamTimers.push(setTimeout(function () {
+          if (thisRun !== streamRunId) return;
+          var isFail = spec.failIdx.indexOf(idx) !== -1;
+          if (isFail) failed += 1;
+          else passed += 1;
+          var remaining = shownTests - idx;
+          var etaSec = ((remaining * testGap) / 1000).toFixed(1);
+          if (streamPhase) streamPhase.textContent = 'Phase 2/2 · Test ' + idx + '/' + shownTests + ' (sampled)';
+          if (streamEta) streamEta.textContent = 'ETA: ' + etaSec + 's (deterministic runner)';
+          if (streamCounts) streamCounts.textContent = passed + ' passed · ' + failed + ' failed · ' + spec.deduped + ' deduped';
+          setStreamProgress((idx / shownTests) * 100);
+          appendStreamLine({ type: 'test_done', id: 'test-' + String(idx).padStart(3, '0'), status: isFail ? 'FAIL' : 'PASS', completed: idx, total: shownTests, etaMs: remaining * testGap });
+        }, t));
+      })(i);
+    }
+
+    t += stepMs;
+    streamTimers.push(setTimeout(function () {
+      if (thisRun !== streamRunId) return;
+      stopStreamTimers();
+      if (streamPhase) streamPhase.textContent = 'Complete — ' + passed + ' passed, ' + failed + ' failed (' + spec.deduped + ' deduped)';
+      if (streamEta) streamEta.textContent = 'ETA: 0.0s';
+      setStreamProgress(100);
+      appendStreamLine({ type: 'complete', total: spec.tests, passed: passed, failed: failed });
+      if (streamStartBtn) streamStartBtn.disabled = false;
+      if (streamCancelBtn) streamCancelBtn.disabled = true;
+    }, t));
+  }
+
+  var depthBtns = document.querySelectorAll('.depth-btn');
+  depthBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      stopStreamTimers();
+      streamRunId += 1;
+      streamDepth = btn.getAttribute('data-depth') || 'standard';
+      depthBtns.forEach(function (other) {
+        var active = other === btn;
+        other.classList.toggle('is-active', active);
+        other.setAttribute('aria-checked', active ? 'true' : 'false');
+      });
+      updateSlidingIndicator(btn.parentElement);
+      resetStreamIdle();
+    });
+  });
+
+  if (streamStartBtn) streamStartBtn.addEventListener('click', startStreamSim);
+  if (streamCancelBtn) {
+    streamCancelBtn.addEventListener('click', function () {
+      stopStreamTimers();
+      streamRunId += 1;
+      setIndeterminate(false);
+      if (streamPhase) streamPhase.textContent = 'Cancelled cleanly via AbortController';
+      if (streamEta) streamEta.textContent = 'ETA: stopped';
+      appendStreamLine({ type: 'cancelled', reason: 'user_aborted' });
+      if (streamStartBtn) streamStartBtn.disabled = false;
+      if (streamCancelBtn) streamCancelBtn.disabled = true;
     });
   }
 
-  if (streamToggle) {
-    streamToggle.addEventListener('click', function () {
-      var p = streamCard && streamCard.dataset.phase;
-      if (p === 'generating' || p === 'executing') resetStream();
-      else startStream();
-    });
-  }
-
-  function selectDepth(btn) {
-    streamDepth = btn.getAttribute('data-depth') || 'standard';
-    depthGroup.querySelectorAll('[role="radio"]').forEach(function (el) {
-      var active = el === btn;
-      el.setAttribute('aria-checked', active ? 'true' : 'false');
-      el.tabIndex = active ? 0 : -1;
-    });
-    updateGroup(depthGroup, true);
-    resetStream();
-  }
-
-  if (depthGroup) {
-    depthGroup.querySelectorAll('[role="radio"]').forEach(function (btn) {
-      btn.addEventListener('click', function () { selectDepth(btn); });
-    });
-    bindRoving(depthGroup, '[role="radio"]', selectDepth);
-  }
-
-  /* ---- Band 4: SSRF classifier & 9-header redaction ---- */
-  function isIpv4(s) {
-    var m = s.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  /* =========================================================
+   * 3. Security Probes: Literal SSRF Tester + Redaction / Cap
+   * ======================================================= */
+  function isIpv4(str) {
+    var m = str.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
     if (!m) return false;
     return [1, 2, 3, 4].every(function (i) { return Number(m[i]) >= 0 && Number(m[i]) <= 255; });
   }
 
   function ipv4Reason(ip) {
     var p = ip.split('.').map(Number);
-    var a = p[0], b = p[1], c = p[2];
-    if (a === 0) return 'Reserved this-network (0.0.0.0/8)';
-    if (a === 10) return 'Private RFC1918 (10.0.0.0/8)';
-    if (a === 100 && b >= 64 && b <= 127) return 'CGNAT / IANA shared (100.64.0.0/10)';
-    if (a === 127) return 'Loopback (127.0.0.0/8)';
-    if (a === 169 && b === 254) return 'Link-local / cloud metadata (169.254.0.0/16)';
-    if (a === 172 && b >= 16 && b <= 31) return 'Private RFC1918 (172.16.0.0/12)';
-    if (a === 192 && b === 0 && c === 2) return 'Documentation TEST-NET-1 (192.0.2.0/24)';
-    if (a === 192 && b === 168) return 'Private RFC1918 (192.168.0.0/16)';
-    if (a === 198 && (b === 18 || b === 19)) return 'Benchmarking (198.18.0.0/15)';
-    if (a === 198 && b === 51 && c === 100) return 'Documentation TEST-NET-2 (198.51.100.0/24)';
-    if (a === 203 && b === 0 && c === 113) return 'Documentation TEST-NET-3 (203.0.113.0/24)';
-    if (a >= 224) return 'Multicast / reserved (224.0.0.0/4+)';
+    var o1 = p[0], o2 = p[1], o3 = p[2];
+    if (o1 === 0) return 'Reserved this-network (0.0.0.0/8)';
+    if (o1 === 10) return 'Private RFC1918 (10.0.0.0/8)';
+    if (o1 === 100 && o2 >= 64 && o2 <= 127) return 'CGNAT (100.64.0.0/10)';
+    if (o1 === 127) return 'Loopback (127.0.0.0/8)';
+    if (o1 === 169 && o2 === 254) return 'Link-local / cloud metadata (169.254.0.0/16)';
+    if (o1 === 172 && o2 >= 16 && o2 <= 31) return 'Private RFC1918 (172.16.0.0/12)';
+    if (o1 === 192 && o2 === 0 && o3 === 2) return 'Documentation TEST-NET-1 (192.0.2.0/24)';
+    if (o1 === 192 && o2 === 168) return 'Private RFC1918 (192.168.0.0/16)';
+    if (o1 === 198 && (o2 === 18 || o2 === 19)) return 'Benchmarking (198.18.0.0/15)';
+    if (o1 === 198 && o2 === 51 && o3 === 100) return 'Documentation TEST-NET-2 (198.51.100.0/24)';
+    if (o1 === 203 && o2 === 0 && o3 === 113) return 'Documentation TEST-NET-3 (203.0.113.0/24)';
+    if (o1 >= 224 && o1 <= 239) return 'Multicast (224.0.0.0/4)';
+    if (o1 >= 240) return 'Reserved / broadcast (240.0.0.0/4)';
     return null;
   }
 
   function expandIpv6(ip) {
     var addr = String(ip).toLowerCase().replace(/^\[|\]$/g, '').split('%')[0];
     if (!addr) return null;
-    var lc = addr.lastIndexOf(':');
-    if (lc !== -1 && addr.slice(lc + 1).indexOf('.') !== -1) {
-      var v4 = addr.slice(lc + 1);
+    var lastColon = addr.lastIndexOf(':');
+    if (lastColon !== -1 && addr.slice(lastColon + 1).indexOf('.') !== -1) {
+      var v4 = addr.slice(lastColon + 1);
       if (!isIpv4(v4)) return null;
       var q = v4.split('.').map(Number);
-      addr = addr.slice(0, lc + 1) + ((q[0] << 8) | q[1]).toString(16) + ':' + ((q[2] << 8) | q[3]).toString(16);
+      addr = addr.slice(0, lastColon + 1) + ((q[0] << 8) | q[1]).toString(16) + ':' + ((q[2] << 8) | q[3]).toString(16);
     }
     var halves = addr.split('::');
     if (halves.length > 2) return null;
     var groups;
     if (halves.length === 2) {
-      var l = halves[0] ? halves[0].split(':') : [];
-      var r = halves[1] ? halves[1].split(':') : [];
-      var miss = 8 - (l.length + r.length);
-      if (miss < 0) return null;
-      groups = l.concat(Array(miss).fill('0'), r);
+      var left = halves[0] ? halves[0].split(':') : [];
+      var right = halves[1] ? halves[1].split(':') : [];
+      var missing = 8 - (left.length + right.length);
+      if (missing < 0) return null;
+      groups = left.concat(Array(missing).fill('0'), right);
     } else {
       groups = addr.split(':');
     }
@@ -632,10 +921,11 @@
     if (zero7 && h[7] === 1) return 'Loopback IPv6 (::1)';
     if (h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0xffff) {
       var mapped = ((h[6] >> 8) & 255) + '.' + (h[6] & 255) + '.' + ((h[7] >> 8) & 255) + '.' + (h[7] & 255);
-      var r = ipv4Reason(mapped);
-      return r ? 'IPv4-mapped ' + r : null;
+      return ipv4Reason(mapped) ? 'IPv4-mapped ' + ipv4Reason(mapped) : null;
     }
-    if (h[0] === 0x0064 && h[1] === 0xff9b) return 'NAT64 reserved prefix (64:ff9b::/96)';
+    if (h[0] === 0x0064 && h[1] === 0xff9b && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0) {
+      return 'NAT64 reserved prefix (64:ff9b::/96)';
+    }
     if (h[0] === 0x2001 && h[1] === 0x0db8) return 'Documentation IPv6 (2001:db8::/32)';
     if ((h[0] & 0xfe00) === 0xfc00) return 'Unique local IPv6 (fc00::/7)';
     if ((h[0] & 0xffc0) === 0xfe80) return 'Link-local IPv6 (fe80::/10)';
@@ -643,269 +933,427 @@
     return null;
   }
 
-  function classifyUrl(raw) {
+  function checkSsrfUrl(raw) {
     var val = String(raw || '').trim();
-    if (!val) return { tone: 'fail', label: 'BLOCKED', msg: 'Target URL is required.' };
+    if (!val) return { state: 'blocked', badge: 'BLOCKED', msg: 'Target URL is required.' };
     if (val.indexOf('/api/demo/') === 0) {
-      return { tone: 'warn', label: 'DEMO EXEMPT', msg: 'Relative /api/demo/ route allowed on local demo server.' };
+      return { state: 'demo', badge: 'ALLOWED (DEMO)', msg: 'Exempt relative /api/demo/ route dispatches to 127.0.0.1:5000.' };
     }
-    var u;
-    try { u = new URL(val); } catch (e) {
-      return { tone: 'fail', label: 'BLOCKED', msg: 'Invalid URL syntax.' };
+    var parsed;
+    try { parsed = new URL(val); } catch (e) {
+      return { state: 'blocked', badge: 'BLOCKED', msg: 'Invalid URL format.' };
     }
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') {
-      return { tone: 'fail', label: 'BLOCKED', msg: 'Only http: and https: protocols are allowed.' };
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return { state: 'blocked', badge: 'BLOCKED', msg: "Unsupported protocol '" + parsed.protocol + "'. Only http: and https: are allowed." };
     }
-    var host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-    var port = String(u.port || (u.protocol === 'http:' ? '80' : '443'));
-    if ((host === 'localhost' || host === '127.0.0.1' || host === '::1') && port === '5000' && u.pathname.indexOf('/api/demo/') === 0) {
-      return { tone: 'warn', label: 'DEMO EXEMPT', msg: 'Local /api/demo/ route permitted on port 5000.' };
+    var host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    var port = String(parsed.port || (parsed.protocol === 'http:' ? '80' : '443'));
+    if ((host === 'localhost' || host === '127.0.0.1' || host === '::1') && port === '5000' && parsed.pathname.indexOf('/api/demo/') === 0) {
+      return { state: 'demo', badge: 'ALLOWED (DEMO)', msg: 'Local demo route on matching localPort (5000) is permitted.' };
     }
     if (host === 'localhost' || host.endsWith('.localhost')) {
-      return { tone: 'fail', label: 'BLOCKED', msg: 'Loopback hostname blocked unless /api/demo/ on localPort 5000.' };
+      return { state: 'blocked', badge: 'BLOCKED', msg: 'Loopback hostname (' + host + ':' + port + ') is blocked unless /api/demo/ on localPort 5000.' };
     }
     if (host === 'metadata.google.internal' || host === 'metadata.internal') {
-      return { tone: 'fail', label: 'BLOCKED', msg: 'Cloud metadata hostname blocked.' };
+      return { state: 'blocked', badge: 'BLOCKED', msg: 'Cloud metadata endpoint (' + host + ') is restricted.' };
     }
     if (isIpv4(host)) {
       var r4 = ipv4Reason(host);
-      return r4
-        ? { tone: 'fail', label: 'BLOCKED', msg: r4 + '.' }
-        : { tone: 'pass', label: 'PUBLIC IP', msg: 'Public IPv4 literal candidate — pinned on dispatch at runtime.' };
+      if (r4) return { state: 'blocked', badge: 'BLOCKED', msg: r4 + '.' };
+      return { state: 'allowed', badge: 'ALLOWED', msg: 'Public IPv4 literal passed. Server pins this IP on dispatch.' };
     }
     if (host.indexOf(':') !== -1) {
       var r6 = ipv6Reason(host);
-      return r6
-        ? { tone: 'fail', label: 'BLOCKED', msg: r6 + '.' }
-        : { tone: 'pass', label: 'PUBLIC IP', msg: 'Public IPv6 literal candidate — pinned on dispatch at runtime.' };
+      if (r6) return { state: 'blocked', badge: 'BLOCKED', msg: r6 + '.' };
+      return { state: 'allowed', badge: 'ALLOWED', msg: 'Public IPv6 literal passed. Server pins this IP on dispatch.' };
     }
-    return { tone: 'warn', label: 'CANDIDATE', msg: 'Public hostname candidate — runtime DNS pinning required (' + host + ').' };
+    return { state: 'allowed', badge: 'ALLOWED', msg: 'Literal check passed for ' + host + '. Server still resolves DNS and pins the IP.' };
   }
 
   var ssrfInput = document.getElementById('ssrf-input');
   var ssrfForm = document.getElementById('ssrf-form');
-  var ssrfBadge = document.getElementById('ssrf-badge');
-  var ssrfMsg = document.getElementById('ssrf-msg');
-  var ssrfChips = Array.prototype.slice.call(document.querySelectorAll('[data-ssrf]'));
+  var ssrfVerdict = document.getElementById('ssrf-verdict');
+  var ssrfChips = document.querySelectorAll('[data-url]');
 
   function renderSsrf() {
-    if (!ssrfInput || !ssrfBadge || !ssrfMsg) return;
-    var res = classifyUrl(ssrfInput.value);
-    ssrfBadge.dataset.tone = res.tone;
-    ssrfBadge.textContent = res.label;
-    ssrfMsg.textContent = res.msg;
+    if (!ssrfInput || !ssrfVerdict) return;
+    var res = checkSsrfUrl(ssrfInput.value);
+    ssrfVerdict.className = 'ssrf-verdict ' + (res.state === 'blocked' ? 'is-blocked' : res.state === 'demo' ? 'is-demo' : 'is-allowed');
+    var badgeClass = res.state === 'blocked' ? 'badge-fail' : res.state === 'demo' ? 'badge-warn' : 'badge-pass';
+    ssrfVerdict.innerHTML = '';
+    var badge = document.createElement('span');
+    badge.className = 'badge ' + badgeClass;
+    badge.textContent = res.badge;
+    var msg = document.createElement('span');
+    msg.className = 'ssrf-verdict-msg';
+    msg.textContent = res.msg;
+    ssrfVerdict.appendChild(badge);
+    ssrfVerdict.appendChild(msg);
   }
 
-  if (ssrfInput) {
-    ssrfInput.addEventListener('input', function () {
-      ssrfChips.forEach(function (c) { c.classList.remove('is-active'); });
-      renderSsrf();
-    });
-  }
+  if (ssrfInput) ssrfInput.addEventListener('input', function () {
+    ssrfChips.forEach(function (c) { c.classList.remove('is-active'); });
+    renderSsrf();
+  });
   if (ssrfForm) ssrfForm.addEventListener('submit', function (e) { e.preventDefault(); renderSsrf(); });
   ssrfChips.forEach(function (chip) {
     chip.addEventListener('click', function () {
-      if (ssrfInput) ssrfInput.value = chip.getAttribute('data-ssrf') || '';
+      if (ssrfInput) ssrfInput.value = chip.getAttribute('data-url') || '';
       ssrfChips.forEach(function (c) { c.classList.toggle('is-active', c === chip); });
       renderSsrf();
     });
   });
 
-  var rawRedact = false;
-  var redactToggle = document.getElementById('redact-toggle');
-  var redactPre = document.getElementById('redact-pre');
+  var secTabs = document.querySelectorAll('.sec-tab');
+  var secSsrfPanel = document.getElementById('sec-panel-ssrf');
+  var secRedactPanel = document.getElementById('sec-panel-redact');
+  secTabs.forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      var target = tab.getAttribute('data-sec');
+      secTabs.forEach(function (other) {
+        var active = other === tab;
+        other.classList.toggle('is-active', active);
+        other.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      updateSlidingIndicator(tab.parentElement);
+      if (secSsrfPanel) secSsrfPanel.hidden = target !== 'ssrf';
+      if (secRedactPanel) secRedactPanel.hidden = target !== 'redact';
+    });
+  });
 
-  function renderRedact() {
-    if (!redactPre) return;
-    var v = function (placeholder) { return rawRedact ? placeholder : '[REDACTED]'; };
-    var headers = {
+  var showRawHeaders = false;
+  var redactToggle = document.getElementById('redact-toggle');
+  var redactCode = document.getElementById('redact-code');
+  var capCode = document.getElementById('cap-code');
+
+  function renderRedactPreview() {
+    if (!redactCode) return;
+    var val = function (raw) { return showRawHeaders ? raw : '[REDACTED]'; };
+    var sample = {
       'content-type': 'application/json',
-      authorization: v('Bearer example_placeholder_token'),
-      cookie: v('session=example_placeholder'),
-      'set-cookie': v('session=example_next; HttpOnly'),
-      'x-api-key': v('example_api_key_placeholder'),
-      'proxy-authorization': v('Basic ZGVtbzpkZW1v'),
-      'x-auth-token': v('example_auth_token'),
-      'x-access-token': v('example_access_token'),
-      'api-key': v('example_key_value'),
-      'x-gemini-api-key': v('example_byok_placeholder')
+      authorization: val('Bearer demo_example_token'),
+      cookie: val('session=demo_cookie'),
+      'set-cookie': val('session=demo_next; HttpOnly'),
+      'x-api-key': val('demo_key_placeholder'),
+      'proxy-authorization': val('Basic ZGVtbzpkZW1v'),
+      'x-auth-token': val('demo_auth_token'),
+      'x-access-token': val('demo_access_token'),
+      'api-key': val('demo_api_key'),
+      'x-gemini-api-key': val('demo_byok_placeholder')
     };
-    redactPre.textContent = JSON.stringify(headers, null, 2);
-    if (redactToggle) {
-      redactToggle.setAttribute('aria-pressed', rawRedact ? 'true' : 'false');
-      redactToggle.textContent = rawRedact ? 'Show redacted' : 'Show placeholder raw';
-    }
+    redactCode.innerHTML = highlightCode(JSON.stringify(sample, null, 2), 'json');
+    if (redactToggle) redactToggle.textContent = showRawHeaders ? 'Show redacted' : 'Show placeholder raw';
   }
 
   if (redactToggle) {
     redactToggle.addEventListener('click', function () {
-      rawRedact = !rawRedact;
-      renderRedact();
+      showRawHeaders = !showRawHeaders;
+      renderRedactPreview();
     });
   }
 
-  /* ---- Zero-CLS Tab Panel Wiring (Band 4 Guard Tester + Band 5 Workflow) ---- */
-  function bindTabSet(rail, panelIds, onSwitch) {
-    if (!rail) return;
-    var tabs = Array.prototype.slice.call(rail.querySelectorAll('[role="tab"]'));
-    function activate(tab) {
-      tabs.forEach(function (other) {
-        var on = other === tab;
-        other.setAttribute('aria-selected', on ? 'true' : 'false');
-        other.tabIndex = on ? 0 : -1;
-        var panelId = other.getAttribute('aria-controls');
-        var panel = panelId && document.getElementById(panelId);
-        if (panel) {
-          if (on) panel.dataset.active = '';
-          else delete panel.dataset.active;
-        }
-      });
-      updateGroup(rail, true);
-      if (onSwitch) onSwitch(tab);
-    }
-    tabs.forEach(function (t) {
-      t.addEventListener('click', function () { activate(t); });
-    });
-    bindRoving(rail, '[role="tab"]', activate);
+  if (capCode) {
+    capCode.innerHTML = highlightCode(
+      '// server/services/httpExecutor.js\n' +
+      'export const MAX_RESPONSE_BYTES = 100 * 1024; // 102,400 bytes\n\n' +
+      '// Chunk 1: 65,536 bytes -> buffered (total: 65,536)\n' +
+      '// Chunk 2: 65,536 bytes -> sliced to 36,864 (total: 102,400)\n' +
+      '// res.destroy(); req.destroy(); -> { truncated: true }',
+      'js'
+    );
   }
 
-  bindTabSet(document.querySelector('.guard-tester [role="tablist"]'));
-
-  /* ---- Band 5: CLI, Reporters, Exports ---- */
-  var REPORTERS = {
-    text: 'APIForge run - suite: Orders API - environment: staging\nTotal: 3  Passed: 1  Failed: 1  Errors: 0  Needs review: 1  Skipped: 0  Duration: 34ms\n\nIssues:\n  [FAIL] demo-004 - Negative quantity: Expected HTTP 400, but received 201\n  [NEEDS REVIEW] demo-009 - Tax exempt rule: Expected behavior must be confirmed',
-    json: JSON.stringify({
-      suite: 'Orders API',
-      environment: 'staging',
-      summary: { total: 3, passed: 1, failed: 1, errors: 0, skipped: 0, needsReview: 1, durationMs: 34 },
-      results: [{ id: 'demo-004', status: 'FAIL', failureReason: 'Expected HTTP 400, but received 201' }]
-    }, null, 2),
-    junit: '<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="Orders API" tests="3" failures="2" errors="0" skipped="0" time="0.034">\n  <testcase name="Negative quantity" classname="demo-004" time="0.011">\n    <failure message="Expected HTTP 400, but received 201" />\n  </testcase>\n</testsuite>',
-    sarif: JSON.stringify({
-      version: '2.1.0',
-      runs: [{
-        tool: { driver: { name: 'APIForge', version: '2.2.0' } },
-        results: [{ ruleId: 'FAIL', level: 'error', message: { text: 'Negative quantity: Expected HTTP 400, but received 201' } }]
-      }]
-    }, null, 2),
-    summary: '### APIForge Run Summary\n\n**Suite:** Orders API · **Environment:** staging\n\n| Metric | Count |\n| --- | ---: |\n| Total | 3 |\n| Passed | 1 |\n| Failed | 1 |\n| Errors | 0 |\n| Needs review | 1 |'
+  /* =========================================================
+   * 4. Compact 7-Category Explorer
+   * ======================================================= */
+  var CAT_EXAMPLES = {
+    happy_path: { expect: 'Expected: 201', tone: 'badge-pass', body: { productId: 101, quantity: 2, unitPrice: 500 } },
+    missing_field: { expect: 'Expected: 400', tone: 'badge-fail', body: { productId: 101, unitPrice: 500 } },
+    type_validation: { expect: 'Expected: 400', tone: 'badge-fail', body: { productId: 101, quantity: 'two', unitPrice: 500 } },
+    boundary: { expect: 'Expected: 400', tone: 'badge-fail', body: { productId: 101, quantity: 0, unitPrice: 500 } },
+    business_rule: { expect: 'Expected: 400', tone: 'badge-fail', body: { productId: 101, quantity: -1, unitPrice: 500 } },
+    malformed_input: { expect: 'Expected: 400', tone: 'badge-fail', body: {} },
+    inconsistent_data: { expect: 'Needs review', tone: 'badge-warn', body: { productId: 101, quantity: 2, unitPrice: 500, totalPrice: 1 } }
   };
 
-  var EXPORTS = {
-    curl: "curl -X 'POST' 'http://localhost:5000/api/demo/orders' \\\n  -H 'Content-Type: application/json' \\\n  -H 'Authorization: REDACTED_FOR_SECURITY' \\\n  -d '{\"productId\":101,\"quantity\":-1,\"unitPrice\":500}'",
-    jest: "const BASE_URL = process.env.TEST_API_BASE_URL || 'http://localhost:5000';\n\ntest('rejects negative quantity', async () => {\n  const res = await fetch(`${BASE_URL}/api/demo/orders`, {\n    method: 'POST',\n    headers: { 'Content-Type': 'application/json' },\n    body: JSON.stringify({ productId: 101, quantity: -1, unitPrice: 500 })\n  });\n  expect(res.status).toBe(400);\n});",
-    pytest: "import os, requests\n\nBASE_URL = os.environ.get('TEST_API_BASE_URL', 'http://localhost:5000')\n\ndef test_rejects_negative_quantity():\n    res = requests.post(\n        f'{BASE_URL}/api/demo/orders',\n        json={'productId': 101, 'quantity': -1, 'unitPrice': 500},\n    )\n    assert res.status_code == 400",
-    postman: JSON.stringify({
-      info: { name: 'APIForge Orders Regression', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' },
-      item: [{
-        name: 'Negative quantity',
-        request: {
-          method: 'POST',
-          header: [{ key: 'Content-Type', value: 'application/json' }],
-          url: '{{baseUrl}}/api/demo/orders',
-          body: { mode: 'raw', raw: '{"productId":101,"quantity":-1,"unitPrice":500}' }
-        }
-      }]
-    }, null, 2)
-  };
+  var catBtns = document.querySelectorAll('[data-cat]');
+  var catTitle = document.getElementById('cat-preview-title');
+  var catExpect = document.getElementById('cat-preview-expect');
+  var catBody = document.getElementById('cat-preview-body');
 
-  var activeWf = 'cli';
-  var activeRep = 'text';
-  var activeExp = 'curl';
-  var repPre = document.getElementById('rep-pre');
-  var expPre = document.getElementById('exp-pre');
-  var cliPre = document.getElementById('cli-pre');
-
-  bindTabSet(document.getElementById('workflow-tabs'), null, function (tab) {
-    activeWf = tab.getAttribute('data-wf') || 'cli';
-  });
-
-  function bindSimpleSubTabs(selector, attr, onSelect) {
-    var container = document.querySelector(selector);
-    if (!container) return;
-    var btns = Array.prototype.slice.call(container.querySelectorAll('[role="tab"]'));
-    function activate(btn) {
-      btns.forEach(function (b) {
-        var on = b === btn;
-        b.setAttribute('aria-selected', on ? 'true' : 'false');
-        b.tabIndex = on ? 0 : -1;
-      });
-      onSelect(btn.getAttribute(attr));
+  function renderCat(key) {
+    var ex = CAT_EXAMPLES[key];
+    if (!ex) return;
+    if (catTitle) catTitle.textContent = key;
+    if (catExpect) {
+      catExpect.className = 'badge ' + ex.tone;
+      catExpect.textContent = ex.expect;
     }
-    btns.forEach(function (b) { b.addEventListener('click', function () { activate(b); }); });
-    bindRoving(container, '[role="tab"]', activate);
+    if (catBody) {
+      catBody.innerHTML =
+        '<span class="tok-kw">POST</span> /api/demo/orders\n' +
+        highlightCode(JSON.stringify(ex.body, null, 2), 'json');
+    }
   }
 
-  bindSimpleSubTabs('[aria-label="Reporter format"]', 'data-rep', function (key) {
-    activeRep = key || 'text';
-    if (repPre) repPre.textContent = REPORTERS[activeRep];
-  });
-  bindSimpleSubTabs('[aria-label="Export format"]', 'data-exp', function (key) {
-    activeExp = key || 'curl';
-    if (expPre) expPre.textContent = EXPORTS[activeExp];
+  catBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var key = btn.getAttribute('data-cat');
+      catBtns.forEach(function (b) {
+        var active = b === btn;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      renderCat(key);
+    });
   });
 
-  var CLI_COPY_TEXT =
-    'npm run cli -- init --target https://staging.api.example.com --env development,staging,production --secret API_KEY --yes\n' +
-    'npm run cli -- import openapi.yaml --out apiforge.suite.json --depth standard\n' +
-    'npm run cli -- run apiforge.suite.json --env staging --ci --format junit --output apiforge-results.xml';
-
-  bindCopy(
-    document.getElementById('wf-copy'),
-    function () {
-      if (activeWf === 'reporters') return REPORTERS[activeRep];
-      if (activeWf === 'exports') return EXPORTS[activeExp];
-      return CLI_COPY_TEXT;
+  /* =========================================================
+   * 5. CLI Commands + All 5 Output Reporter Previews
+   * ======================================================= */
+  var CLI_SNIPPETS = {
+    init: {
+      code:
+        'apiforge init \\\n' +
+        '  --target https://staging.api.example.com \\\n' +
+        '  --env development,staging,production \\\n' +
+        '  --secret API_KEY --yes',
+      caption: 'Creates apiforge.config.json with placeholder names only — secret values stay out of git.'
     },
-    function () {
-      if (activeWf === 'reporters') return repPre;
-      if (activeWf === 'exports') return expPre;
-      return cliPre;
+    import: {
+      code:
+        'apiforge import openapi.yaml \\\n' +
+        '  --out apiforge.suite.json \\\n' +
+        '  --depth deep --max-tests 45',
+      caption: 'Converts OpenAPI 3.0.x / 3.1.x / Swagger 2.0 into a suite file (--max-tests 1–60).'
     },
-    document.getElementById('wf-copy-live')
-  );
+    run: {
+      code:
+        'apiforge run apiforge.suite.json \\\n' +
+        '  --env staging --secret API_KEY \\\n' +
+        '  --concurrency 3 --delay-ms 200 \\\n' +
+        '  --ci --format sarif',
+      caption: 'Runs the shared deterministic runner + SSRF guard (no bypass flag). --ci defaults to junit.'
+    }
+  };
 
-  /* ---- Global Escape & visibility cancellation ---- */
-  document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Escape') return;
-    if (mobileNav && !mobileNav.hidden) {
-      setMenuOpen(false, true);
-      return;
+  var FMT_SNIPPETS = {
+    text: {
+      lang: 'plain',
+      code:
+        'APIForge run - suite: Orders API - environment: staging\n' +
+        'Total: 3  Passed: 1  Failed: 1  Errors: 0  Needs review: 1  Skipped: 0  Duration: 34ms\n\n' +
+        'Issues:\n' +
+        '  [FAIL] demo-004 - Negative quantity: Expected HTTP 400, but received 201\n' +
+        '  [NEEDS REVIEW] demo-009 - Tax exempt rule: Expected behavior must be confirmed',
+      caption: 'Human-readable summary with explicit FAIL, ERROR, and NEEDS REVIEW sections.'
+    },
+    json: {
+      lang: 'json',
+      code: JSON.stringify({
+        suite: 'Orders API',
+        environment: 'staging',
+        summary: { total: 3, passed: 1, failed: 1, errors: 0, skipped: 0, needsReview: 1, durationMs: 34 },
+        results: [{ id: 'demo-004', status: 'FAIL', failureReason: 'Expected HTTP 400, but received 201' }]
+      }, null, 2),
+      caption: 'Machine-parseable JSON document for custom CI gates and scripts.'
+    },
+    junit: {
+      lang: 'xml',
+      code:
+        '<?xml version="1.0" encoding="UTF-8"?>\n' +
+        '<testsuite name="Orders API" tests="3" failures="2" errors="0" skipped="0" time="0.034">\n' +
+        '  <testcase name="Valid order" classname="demo-001" time="0.008">\n' +
+        '  </testcase>\n' +
+        '  <testcase name="Negative quantity" classname="demo-004" time="0.011">\n' +
+        '    <failure message="Expected HTTP 400, but received 201">Expected HTTP 400, but received 201</failure>\n' +
+        '  </testcase>\n' +
+        '  <testcase name="Tax exempt rule" classname="demo-009" time="0.000">\n' +
+        '    <failure message="Expected behavior must be confirmed">Expected behavior must be confirmed</failure>\n' +
+        '  </testcase>\n' +
+        '</testsuite>',
+      caption: 'Standard JUnit XML (default when --ci is passed) for GitHub/GitLab/Jenkins.'
+    },
+    sarif: {
+      lang: 'json',
+      code: JSON.stringify({
+        version: '2.1.0',
+        '$schema': 'https://json.schemastore.org/sarif-2.1.0.json',
+        runs: [{
+          tool: {
+            driver: {
+              name: 'APIForge',
+              version: '2.2.0',
+              rules: [
+                { id: 'FAIL', name: 'Test failed', shortDescription: { text: 'An API test assertion failed' }, defaultConfiguration: { level: 'error' } },
+                { id: 'ERROR', name: 'Execution error', shortDescription: { text: 'An API test could not be executed' }, defaultConfiguration: { level: 'error' } },
+                { id: 'NEEDS-REVIEW', name: 'Needs review', shortDescription: { text: 'Expected behavior must be confirmed before execution' }, defaultConfiguration: { level: 'warning' } }
+              ]
+            }
+          },
+          results: [
+            {
+              ruleId: 'FAIL',
+              level: 'error',
+              message: { text: 'Negative quantity: Expected HTTP 400, but received 201' },
+              locations: [{ physicalLocation: { artifactLocation: { uri: 'demo-004' }, region: { startLine: 1, startColumn: 1 } } }]
+            },
+            {
+              ruleId: 'NEEDS-REVIEW',
+              level: 'warning',
+              message: { text: 'Tax exempt rule: Expected behavior must be confirmed' },
+              locations: [{ physicalLocation: { artifactLocation: { uri: 'demo-009' }, region: { startLine: 1, startColumn: 1 } } }]
+            }
+          ]
+        }]
+      }, null, 2),
+      caption: 'SARIF 2.1.0 output matching cli/lib/output.js for GitHub Code Scanning.'
+    },
+    summary: {
+      lang: 'plain',
+      code:
+        '### APIForge Run Summary\n\n' +
+        '**Suite:** Orders API · **Environment:** staging\n\n' +
+        '| Metric | Count |\n' +
+        '| --- | ---: |\n' +
+        '| Total | 3 |\n' +
+        '| Passed | 1 |\n' +
+        '| Failed | 1 |\n' +
+        '| Needs review | 1 |',
+      caption: 'Markdown table formatted for $GITHUB_STEP_SUMMARY or PR comments.'
     }
-    if (gate && gate.dataset.state === 'running') {
-      cancelGate(true);
-      return;
+  };
+
+  var cliCode = document.getElementById('cli-code');
+  var cliCaption = document.getElementById('cli-caption');
+  var cliTabs = document.querySelectorAll('.cli-tab');
+  var activeCli = 'init';
+
+  function renderCli(animateSwap) {
+    var entry = CLI_SNIPPETS[activeCli];
+    if (!entry || !cliCode) return;
+    var paint = function () {
+      cliCode.innerHTML = highlightCode(entry.code, 'shell');
+      if (cliCaption) cliCaption.textContent = entry.caption;
+      cliCode.classList.remove('is-swapping');
+    };
+    if (animateSwap && !reducedMotion) {
+      cliCode.classList.add('is-swapping');
+      setTimeout(paint, 70);
+    } else {
+      paint();
     }
-    if (streamCard && (streamCard.dataset.phase === 'generating' || streamCard.dataset.phase === 'executing')) {
-      resetStream();
-    }
+  }
+
+  cliTabs.forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      activeCli = tab.getAttribute('data-cli') || 'init';
+      cliTabs.forEach(function (other) {
+        var active = other === tab;
+        other.classList.toggle('is-active', active);
+        other.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      updateSlidingIndicator(tab.parentElement);
+      renderCli(true);
+    });
   });
 
-  document.addEventListener('visibilitychange', function () {
-    if (!document.hidden) return;
-    if (gate && gate.dataset.state === 'running') cancelGate(false);
-    if (streamCard && (streamCard.dataset.phase === 'generating' || streamCard.dataset.phase === 'executing')) resetStream();
+  var fmtCode = document.getElementById('fmt-code');
+  var fmtCaption = document.getElementById('fmt-caption');
+  var fmtTabs = document.querySelectorAll('.fmt-tab');
+  var activeFmt = 'text';
+
+  function renderFmt(animateSwap) {
+    var entry = FMT_SNIPPETS[activeFmt];
+    if (!entry || !fmtCode) return;
+    var paint = function () {
+      fmtCode.classList.toggle('is-wrap', entry.lang === 'plain');
+      fmtCode.innerHTML = entry.lang === 'plain'
+        ? escapeHtml(entry.code)
+        : highlightCode(entry.code, entry.lang);
+      if (fmtCaption) fmtCaption.textContent = entry.caption;
+      fmtCode.classList.remove('is-swapping');
+    };
+    if (animateSwap && !reducedMotion) {
+      fmtCode.classList.add('is-swapping');
+      setTimeout(paint, 70);
+    } else {
+      paint();
+    }
+  }
+
+  fmtTabs.forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      activeFmt = tab.getAttribute('data-fmt') || 'text';
+      fmtTabs.forEach(function (other) {
+        var active = other === tab;
+        other.classList.toggle('is-active', active);
+        other.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      updateSlidingIndicator(tab.parentElement);
+      renderFmt(true);
+    });
   });
 
-  if (mqReduced && mqReduced.addEventListener) {
-    mqReduced.addEventListener('change', function () {
-      if (!mqReduced.matches) return;
-      if (gate && gate.dataset.state === 'running') {
-        clearTimers(gateTimers);
-        gateRunId += 1;
-        settleGate(evaluateDemoOrder(gateMode, PRESET_QTY[gatePreset]), false);
-      }
-      if (streamCard && (streamCard.dataset.phase === 'generating' || streamCard.dataset.phase === 'executing')) {
-        startStream();
-      }
+  /* Comparison table row highlight */
+  var compareRows = document.querySelectorAll('#compare-table tbody tr');
+  compareRows.forEach(function (row) {
+    row.addEventListener('mouseenter', function () { row.classList.add('is-row-hover'); });
+    row.addEventListener('mouseleave', function () { row.classList.remove('is-row-hover'); });
+  });
+
+  /* =========================================================
+   * 6. Copy Helpers & Zero-FOUC Theme Toggle
+   * ======================================================= */
+  function bindCopy(btnId, getText) {
+    var btn = document.getElementById(btnId);
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      var label = btn.querySelector('span');
+      var text = getText();
+      if (!navigator.clipboard || !navigator.clipboard.writeText) return;
+      navigator.clipboard.writeText(text).then(function () {
+        btn.classList.add('is-copied');
+        if (label) label.textContent = 'Copied';
+        setTimeout(function () {
+          btn.classList.remove('is-copied');
+          if (label) label.textContent = 'Copy';
+        }, 1600);
+      });
     });
   }
 
-  /* ---- Initial deterministic paint ---- */
-  renderGateIdle();
+  bindCopy('insp-copy', currentInspectorText);
+  bindCopy('cli-copy', function () { return (CLI_SNIPPETS[activeCli] && CLI_SNIPPETS[activeCli].code) || ''; });
+  bindCopy('fmt-copy', function () { return (FMT_SNIPPETS[activeFmt] && FMT_SNIPPETS[activeFmt].code) || ''; });
+  bindCopy('qs-copy', function () { var el = document.getElementById('qs-code'); return el ? el.textContent : ''; });
+
+  var themeToggle = document.getElementById('theme-toggle');
+  function syncThemeButton() {
+    if (!themeToggle) return;
+    var isLight = document.documentElement.dataset.theme === 'light';
+    themeToggle.setAttribute('aria-checked', isLight ? 'true' : 'false');
+    themeToggle.setAttribute('aria-label', isLight ? 'Switch to dark theme' : 'Switch to light theme');
+  }
+
+  if (themeToggle) {
+    themeToggle.addEventListener('click', function () {
+      var isLight = document.documentElement.dataset.theme === 'light';
+      if (isLight) delete document.documentElement.dataset.theme;
+      else document.documentElement.dataset.theme = 'light';
+      try { localStorage.setItem('apiforge_docs_theme', isLight ? 'dark' : 'light'); } catch (e) {}
+      syncThemeButton();
+    });
+  }
+
+  bindRovingKeys('[data-sliding]');
+  syncThemeButton();
+  renderWorkbench();
+  resetStreamIdle();
   renderSsrf();
-  renderRedact();
-  requestAnimationFrame(function () {
-    slidingGroups.forEach(measureGroup);
-  });
+  renderRedactPreview();
+  renderCat('happy_path');
+  renderCli(false);
+  renderFmt(false);
+  requestAnimationFrame(initAllIndicators);
 })();
