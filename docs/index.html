@@ -3,74 +3,162 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1c1c1c" />
   <title>APIForge — Deterministic API Edge-Case Verification</title>
-  <meta name="description" content="AI proposes adversarial edge-case API tests from plain-English rules, OpenAPI 3.0/3.1, Swagger 2.0, or Postman v2.1. A deterministic fail-closed HTTP runner decides pass or fail." />
+  <meta name="description" content="Gemini or Gemma proposes adversarial edge-case API tests from plain-English rules, OpenAPI 3.0/3.1, Swagger 2.0, or Postman v2.1. A deterministic fail-closed HTTP runner decides pass or fail." />
   <meta property="og:title" content="APIForge — AI proposes edge-case API tests. A deterministic runner decides pass or fail." />
-  <meta property="og:description" content="Try the offline Order API sandbox, DNS-pinned SSRF guard tester, honest two-phase NDJSON stream simulator, and 5-format CLI reporter previews." />
+  <meta property="og:description" content="Try the offline POST /api/demo/orders Verdict Gate, honest 2-phase NDJSON stream preview, SSRF guard classifier, 9-header redaction preview, and CLI reporter outputs." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://insvikrant54.github.io/APIForge/" />
   <meta name="twitter:card" content="summary" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23212121' stroke='%23ff6c37' stroke-width='2'/%3E%3Cpath d='M9 22l4.5-12h2L20 22m-8.8-3.8h6.6M23 11v11' fill='none' stroke='%23ff6c37' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23212121' stroke='%23ff6c37' stroke-width='2'/%3E%3Cpath d='M18 5L8 18h7l-1 9 10-13h-7l1-9z' fill='none' stroke='%23ff6c37' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css" />
   <script>
     (function () {
+      var doc = document.documentElement;
+      doc.classList.add('js');
       try {
-        if (localStorage.getItem('apiforge_docs_theme') === 'light') {
-          document.documentElement.dataset.theme = 'light';
+        var light = localStorage.getItem('apiforge_docs_theme') === 'light';
+        if (light) {
+          doc.dataset.theme = 'light';
+          var m = document.querySelector('meta[name="theme-color"]');
+          if (m) m.setAttribute('content', '#eef2f7');
         }
       } catch (e) {}
     })();
+  </script>
+  <link rel="stylesheet" href="./styles.css" />
+  <noscript>
+    <style>
+      .js-only,
+      #nav-menu-btn,
+      #theme-toggle,
+      .gate-controls,
+      .gate-rail,
+      .gate-actions,
+      .stream-interactive,
+      .guard-tester,
+      .wf-bar,
+      .btn-copy {
+        display: none !important;
+      }
+      .noscript-only {
+        display: block !important;
+      }
+      .wf-panel {
+        visibility: visible !important;
+        position: static !important;
+        grid-area: auto !important;
+      }
+      .wf-panel + .wf-panel {
+        margin-top: 16px;
+      }
+    </style>
+  </noscript>
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "SoftwareApplication",
+          "name": "APIForge",
+          "softwareVersion": "2.2.0",
+          "applicationCategory": "DeveloperApplication",
+          "operatingSystem": "Cross-platform (Node.js >= 24)",
+          "license": "https://github.com/INSVikrant54/APIForge/blob/main/LICENSE",
+          "url": "https://insvikrant54.github.io/APIForge/",
+          "sameAs": ["https://github.com/INSVikrant54/APIForge"],
+          "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+          "description": "AI (Gemini/Gemma) proposes adversarial edge-case API tests from plain-English rules, OpenAPI 3.0/3.1, Swagger 2.0, or Postman v2.1. A deterministic HTTP runner and fail-closed assertion engine decide pass or fail."
+        },
+        {
+          "@type": "FAQPage",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "Does AI decide pass or fail?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "No. Gemini or Gemma only proposes test cases. A deterministic HTTP runner and fail-closed assertion engine execute real requests and decide pass or fail."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "What specs and formats can I import?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Plain-English rules, OpenAPI 3.0 or 3.1, Swagger 2.0, or Postman v2.1 collections."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Does this sandbox need an API key?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "No. The Verdict Gate simulates POST /api/demo/orders locally in your browser with zero API key and zero Render cold start."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Why is there no ETA during generation?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "LLM response time is unpredictable, so Phase 1 shows an indeterminate bar with no ETA. Phase 2 computes an ETA only after real requests finish."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "What can I export and run in CI?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Export POSIX single-quoted cURL, Jest, Pytest, or Postman v2.1 suites. Run apiforge with text, json, junit, sarif, or summary reporters."
+              }
+            }
+          ]
+        }
+      ]
+    }
   </script>
 </head>
 <body>
   <a href="#main-content" class="skip-link">Skip to content</a>
 
-  <header class="nav">
-    <div class="container nav-inner">
+  <header class="site-header">
+    <div class="container header-inner">
       <a href="#sandbox" class="brand" aria-label="APIForge home">
         <span class="brand-mark" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
           </svg>
         </span>
         <span class="brand-name">APIForge</span>
-        <span class="nav-version">v2.2.0</span>
+        <span class="brand-ver">v2.2.0</span>
       </a>
 
-      <nav class="nav-links" aria-label="Primary">
-        <a href="#sandbox" class="nav-anchor">Sandbox</a>
-        <a href="#architecture" class="nav-anchor">Architecture</a>
-        <a href="#stream" class="nav-anchor">Stream</a>
-        <a href="#security" class="nav-anchor">Security</a>
-        <a href="#categories" class="nav-anchor">Categories</a>
-        <a href="#cli" class="nav-anchor">CLI</a>
-        <a href="#compare" class="nav-anchor">Compare</a>
-        <a href="#faq" class="nav-anchor">FAQ</a>
+      <nav class="header-nav" aria-label="Primary">
+        <a href="#stream">Stream</a>
+        <a href="#guards">Guards</a>
+        <a href="#cli">CLI</a>
+        <a href="#faq">FAQ</a>
       </nav>
 
-      <div class="nav-actions">
-        <button type="button" id="theme-toggle" class="icon-btn" role="switch" aria-checked="false" aria-label="Switch to light theme" title="Toggle light/dark theme">
-          <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <div class="header-tools">
+        <button type="button" id="theme-toggle" class="icon-btn" role="switch" aria-checked="false" aria-label="Switch to light theme" title="Switch theme">
+          <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
           </svg>
-          <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
           </svg>
         </button>
-        <a href="https://github.com/INSVikrant54/APIForge" class="btn btn-secondary btn-nav" target="_blank" rel="noopener noreferrer">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22" />
-          </svg>
-          <span>GitHub</span>
-        </a>
+        <a href="https://github.com/INSVikrant54/APIForge" class="btn btn-secondary btn-header" target="_blank" rel="noopener noreferrer">GitHub</a>
         <button type="button" id="nav-menu-btn" class="icon-btn nav-menu-btn" aria-expanded="false" aria-controls="mobile-nav" aria-label="Toggle navigation menu">
-          <svg class="icon-menu-open" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <svg class="icon-menu-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
             <path d="M4 7h16M4 12h16M4 17h16" />
           </svg>
-          <svg class="icon-menu-close" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <svg class="icon-menu-close" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
         </button>
@@ -79,623 +167,421 @@
 
     <nav id="mobile-nav" class="mobile-nav" aria-label="Mobile navigation" hidden>
       <div class="container mobile-nav-inner">
-        <a href="#sandbox">Sandbox</a>
-        <a href="#architecture">Architecture</a>
         <a href="#stream">Stream</a>
-        <a href="#security">Security</a>
-        <a href="#categories">Categories</a>
+        <a href="#guards">Guards</a>
         <a href="#cli">CLI</a>
-        <a href="#compare">Compare</a>
         <a href="#faq">FAQ</a>
+        <a href="https://github.com/INSVikrant54/APIForge" target="_blank" rel="noopener noreferrer">GitHub</a>
       </div>
     </nav>
   </header>
 
   <main id="main-content">
-    <section id="sandbox" class="hero">
-      <div class="container hero-layout">
+    <!-- Band 1: Hero + Deterministic Verdict Gate -->
+    <section id="sandbox" class="band hero">
+      <div class="container hero-grid">
         <div class="hero-copy">
-          <h1>AI proposes <span class="nowrap">edge-case</span> API tests. A deterministic runner decides pass or fail.</h1>
-          <p class="hero-sub">
-            Feed plain-English rules, OpenAPI 3.0/3.1, Swagger 2.0, or Postman v2.1 to Gemini or Gemma. A fail-closed HTTP runner executes real requests, checks explicit assertions, and exports Jest, Pytest, Postman v2.1, POSIX cURL, or CI reports.
+          <h1>AI proposes edge cases. Deterministic assertions decide pass or fail.</h1>
+          <p class="hero-lead">
+            Gemini or Gemma proposes adversarial tests from plain-English rules, OpenAPI 3.0/3.1, Swagger 2.0, or Postman v2.1. A fail-closed HTTP runner executes real requests—AI never guesses verdicts.
           </p>
           <div class="hero-actions">
-            <button type="button" id="hero-try-btn" class="btn btn-primary">Run sandbox checks</button>
+            <a href="#cli" class="btn btn-secondary">Run locally</a>
             <a href="https://github.com/INSVikrant54/APIForge" class="btn btn-secondary" target="_blank" rel="noopener noreferrer">View on GitHub</a>
           </div>
-          <p class="hero-live-note">
+          <p class="hosted-note">
             <a href="https://apiforge-ofwf.onrender.com/" class="inline-link" target="_blank" rel="noopener noreferrer">Open hosted demo &#8599;</a>
-            <span>Render free tier &middot; ~1 min cold start if idle</span>
+            <span>(Render free tier &middot; ~1 min cold start if idle)</span>
           </p>
-          <p class="hero-meta">
-            <span>MIT License</span>
-            <span aria-hidden="true">&middot;</span>
-            <span>Node &gt;= 24</span>
-            <span aria-hidden="true">&middot;</span>
-            <span>No account</span>
-            <span aria-hidden="true">&middot;</span>
-            <span>Offline /api/demo/orders demo (no API key)</span>
-          </p>
+          <p class="hero-meta">MIT License &middot; Node &gt;= 24 &middot; Offline simulation (no API key)</p>
         </div>
 
-        <div class="workbench" aria-label="Interactive Order API sandbox runner">
-          <div class="workbench-top">
-            <div class="workbench-endpoint">
-              <span class="method-pill method-post">POST</span>
-              <code class="workbench-path">/api/demo/orders</code>
+        <section class="gate" id="gate" data-state="idle" data-mode="vulnerable" data-preset="neg" aria-label="Offline POST /api/demo/orders Verdict Gate">
+          <div class="gate-head">
+            <div class="gate-route">
+              <span class="method-tag">POST</span>
+              <code>/api/demo/orders</code>
             </div>
-            <div class="workbench-controls">
-              <div class="mode-switch sliding-group" data-sliding role="radiogroup" aria-label="Sandbox backend mode">
-                <span class="sliding-indicator" aria-hidden="true"></span>
-                <button type="button" class="mode-btn is-active" role="radio" aria-checked="true" data-mode="vulnerable">Vulnerable</button>
-                <button type="button" class="mode-btn" role="radio" aria-checked="false" data-mode="safe">Safe</button>
+            <span class="mono-tag">OFFLINE SIMULATION</span>
+          </div>
+
+          <div class="gate-controls">
+            <div class="control-row">
+              <span class="field-label" id="mode-label">Target behavior</span>
+              <div class="seg-group" data-sliding role="radiogroup" aria-labelledby="mode-label">
+                <span class="seg-pill" aria-hidden="true"></span>
+                <button type="button" role="radio" aria-checked="true" data-mode="vulnerable" tabindex="0">Vulnerable</button>
+                <button type="button" role="radio" aria-checked="false" data-mode="safe" tabindex="-1">Safe</button>
               </div>
-              <button type="button" id="sim-run" class="btn-run">Run checks</button>
+            </div>
+            <p id="gate-mode-note" class="gate-mode-note">Accepts <code>quantity: -1</code> with HTTP 201.</p>
+
+            <div class="control-row">
+              <span class="field-label" id="preset-label">Quantity</span>
+              <div class="preset-group" role="radiogroup" aria-labelledby="preset-label">
+                <button type="button" role="radio" aria-checked="true" data-preset="neg" tabindex="0">quantity: -1</button>
+                <button type="button" role="radio" aria-checked="false" data-preset="zero" tabindex="-1">quantity: 0</button>
+                <button type="button" role="radio" aria-checked="false" data-preset="valid" tabindex="-1">quantity: 2</button>
+              </div>
             </div>
           </div>
 
-          <form class="payload-bar" id="payload-form" aria-label="Edit custom request payload">
-            <div class="payload-fields">
-              <label class="field">
-                <span>productId</span>
-                <input id="inp-product" type="text" value="101" inputmode="numeric" autocomplete="off" />
-              </label>
-              <label class="field">
-                <span>quantity</span>
-                <input id="inp-qty" type="text" value="-1" autocomplete="off" />
-              </label>
-              <label class="field">
-                <span>unitPrice</span>
-                <input id="inp-price" type="text" value="500" inputmode="decimal" autocomplete="off" />
-              </label>
+          <div class="gate-rail" aria-hidden="true">
+            <div class="rail-labels">
+              <span>AI proposal</span>
+              <span>Trust boundary</span>
+              <span>Verdict</span>
             </div>
-            <div class="payload-bottom">
-              <div class="preset-chips" aria-label="Quick payload presets">
-                <button type="button" class="chip-btn" data-preset="valid">Valid</button>
-                <button type="button" class="chip-btn is-active" data-preset="negative">Negative qty</button>
-                <button type="button" class="chip-btn" data-preset="string">String type</button>
-                <button type="button" class="chip-btn" data-preset="zero">Zero qty</button>
+            <div class="rail-track-wrap">
+              <div class="rail-track"></div>
+              <div class="rail-gate" id="rail-gate">
+                <span class="gate-jamb jamb-top"></span>
+                <span class="gate-jamb jamb-bot"></span>
               </div>
-              <div class="env-switch sliding-group" data-sliding role="radiogroup" aria-label="Export target environment">
-                <span class="sliding-indicator" aria-hidden="true"></span>
-                <button type="button" class="env-btn is-active" role="radio" aria-checked="true" data-env="local">local</button>
-                <button type="button" class="env-btn" role="radio" aria-checked="false" data-env="staging">staging</button>
-              </div>
+              <span class="rail-packet" id="rail-packet">-1</span>
             </div>
-          </form>
-
-          <div class="workbench-rows" id="sim-rows" role="listbox" aria-label="Simulated verification cases"></div>
-
-          <div class="workbench-inspector" id="sim-inspector" aria-live="polite">
-            <div class="inspector-head">
-              <div class="inspector-tabs sliding-group" data-sliding role="tablist" aria-label="Inspect case output">
-                <span class="sliding-indicator tab-underline" aria-hidden="true"></span>
-                <button type="button" class="insp-tab is-active" role="tab" aria-selected="true" data-tab="diff">Diff</button>
-                <button type="button" class="insp-tab" role="tab" aria-selected="false" data-tab="curl">cURL</button>
-                <button type="button" class="insp-tab" role="tab" aria-selected="false" data-tab="jest">Jest</button>
-                <button type="button" class="insp-tab" role="tab" aria-selected="false" data-tab="pytest">Pytest</button>
-                <button type="button" class="insp-tab" role="tab" aria-selected="false" data-tab="postman">Postman v2.1</button>
-              </div>
-              <button type="button" id="insp-copy" class="copy-btn copy-btn-sm">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                </svg>
-                <span>Copy</span>
-              </button>
-            </div>
-            <div class="inspector-body" id="sim-inspector-body"></div>
           </div>
 
-          <div class="workbench-footer">
-            <span id="sim-summary" class="sim-summary" aria-live="polite"></span>
-            <span class="sim-note">Client-side simulation &middot; Hosted app runs real HTTP</span>
+          <div class="gate-io">
+            <div class="io-box">
+              <div class="io-head">
+                <span class="field-label">Request JSON</span>
+                <span class="io-expect" id="gate-expect">Expected: 400</span>
+              </div>
+              <pre id="gate-req" class="mono-pre"><code>{
+  "productId": 101,
+  "quantity": -1,
+  "unitPrice": 500
+}</code></pre>
+            </div>
+            <div class="io-box io-verdict" id="gate-verdict-box">
+              <div class="io-head">
+                <span class="field-label">Simulated verdict</span>
+                <span id="gate-badge" class="verdict-badge" data-tone="idle">AWAITING</span>
+              </div>
+              <pre id="gate-res" class="mono-pre pre-wrap"><code>Press "Send request" to preview validation.</code></pre>
+            </div>
           </div>
-        </div>
+
+          <details class="json-disclosure" id="gate-json-details" hidden>
+            <summary>
+              <span>Full JSON</span>
+              <svg class="faq-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            </summary>
+            <div class="json-disclosure-body">
+              <pre id="gate-full-json" class="mono-pre pre-wrap"><code></code></pre>
+              <p class="json-disclosure-note">Representative client-side preview — no live HTTP request executed (dynamic fields such as <code>createdAt</code> omitted).</p>
+            </div>
+          </details>
+
+          <div class="gate-actions">
+            <button type="button" id="gate-send" class="btn-gate" aria-disabled="false">Send request</button>
+            <button type="button" id="gate-curl-copy" class="btn btn-secondary btn-copy" aria-label="Copy cURL">Copy cURL</button>
+          </div>
+          <p class="gate-foot">Representative client-side preview &middot; No network call.</p>
+          <span id="gate-live" class="sr-only" aria-live="polite" aria-atomic="true"></span>
+
+          <div class="noscript-only noscript-box">
+            <p><strong>JavaScript is disabled.</strong> Representative offline outcomes for <code>{ "productId": 101, "quantity": -1, "unitPrice": 500 }</code>:</p>
+            <p><strong>Vulnerable:</strong> HTTP 201 Created &rarr; expected 400 &rarr; <strong>FAIL</strong>.</p>
+            <p><strong>Safe:</strong> HTTP 400 Bad Request &rarr; expected 400 &rarr; <strong>PASS</strong>.</p>
+            <pre class="mono-pre"><code>curl -X POST 'http://localhost:5000/api/demo/orders' \
+  -H 'Content-Type: application/json' \
+  -d '{"productId":101,"quantity":-1,"unitPrice":500}'</code></pre>
+          </div>
+        </section>
       </div>
     </section>
 
-    <section class="proof-strip" aria-label="Stable engineering invariants">
-      <div class="container proof-grid">
-        <div class="proof-item">
-          <span class="proof-value">7</span>
-          <span class="proof-label">Edge-case categories</span>
-        </div>
-        <div class="proof-item">
-          <span class="proof-value">8</span>
-          <span class="proof-label">Fail-closed operators</span>
-        </div>
-        <div class="proof-item">
-          <span class="proof-value">9</span>
-          <span class="proof-label">Redacted headers</span>
-        </div>
-        <div class="proof-item">
-          <span class="proof-value">100 KB</span>
-          <span class="proof-label">Response cap</span>
-        </div>
-      </div>
-    </section>
-
-    <section id="architecture" class="section">
+    <!-- Band 2: Verified Core Invariants -->
+    <section class="band band-compact invariants" aria-label="Verified architecture invariants">
       <div class="container">
-        <div class="section-header">
-          <h2>Why AI never decides pass or fail</h2>
-          <p>Models only propose candidate cases and flag ambiguous rules. A deterministic HTTP runner and fail-closed assertion engine own every verdict.</p>
+        <ul class="facts-strip">
+          <li><strong>7</strong><span>Edge-case categories</span></li>
+          <li><strong>8</strong><span>Fail-closed operators</span></li>
+          <li><strong>9</strong><span>Redacted headers</span></li>
+          <li><strong>100 KB</strong><span>Streaming response cap</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Band 3: Propose / Execute / Decide + Honest 2-Phase NDJSON Stream -->
+    <section id="stream" class="band band-surface">
+      <div class="container">
+        <div class="band-head">
+          <h2>Proposals are not verdicts.</h2>
+          <p>Generation streams proposals without a fake ETA; execution computes an ETA from completed requests.</p>
         </div>
 
-        <div class="arch-schematic" role="region" aria-label="Architecture trust boundary schematic">
-          <div class="arch-zone arch-zone-ai">
-            <div class="arch-zone-label">Probabilistic Proposer</div>
-            <div class="arch-flow">
-              <div class="arch-node">
-                <span class="arch-node-title">Inputs</span>
-                <span class="arch-node-sub">Plain English &middot; OpenAPI 3.0/3.1 &middot; Swagger 2.0 &middot; Postman v2.1</span>
-              </div>
-              <span class="arch-arrow" aria-hidden="true">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-5-5 5 5-5 5" /></svg>
-              </span>
-              <div class="arch-node">
-                <span class="arch-node-title">Gemini / Gemma</span>
-                <span class="arch-node-sub">Structured JSON test plan via @google/genai (or offline fallback)</span>
-              </div>
-              <span class="arch-arrow" aria-hidden="true">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-5-5 5 5-5 5" /></svg>
-              </span>
-              <div class="arch-node">
-                <span class="arch-node-title">Candidate queue</span>
-                <span class="arch-node-sub">Deduplicated cases; uncertain rules paused behind requiresReview</span>
-              </div>
+        <ol class="pipeline-steps">
+          <li>
+            <strong>Propose</strong>
+            <p>Gemini or Gemma turns rules, OpenAPI 3.0/3.1, Swagger 2.0, or Postman v2.1 into cases.</p>
+          </li>
+          <li>
+            <strong>Execute</strong>
+            <p>The deterministic HTTP runner sends real requests through the DNS-pinned SSRF guard.</p>
+          </li>
+          <li>
+            <strong>Decide</strong>
+            <p>Fail-closed assertions judge status and payload. Unknown operators fail; ambiguous specs wait.</p>
+          </li>
+        </ol>
+
+        <div class="stream-panel stream-interactive" id="stream-card" data-phase="idle">
+          <div class="stream-side">
+            <span class="field-label" id="depth-label">Depth preset</span>
+            <div class="seg-group" data-sliding role="radiogroup" aria-labelledby="depth-label">
+              <span class="seg-pill" aria-hidden="true"></span>
+              <button type="button" role="radio" aria-checked="false" data-depth="quick" tabindex="-1">Quick</button>
+              <button type="button" role="radio" aria-checked="true" data-depth="standard" tabindex="0">Standard</button>
+              <button type="button" role="radio" aria-checked="false" data-depth="deep" tabindex="-1">Deep</button>
             </div>
+            <button type="button" id="stream-toggle" class="btn btn-primary btn-stream">Play preview</button>
+            <p class="muted-note">Illustrative NDJSON fixture &mdash; not a latency benchmark.</p>
           </div>
 
-          <div class="arch-wall" role="separator" aria-label="Trust boundary: AI output stops here">
-            <span>Trust boundary &mdash; AI output stops here</span>
-          </div>
-
-          <div class="arch-zone arch-zone-det">
-            <div class="arch-zone-label">Deterministic Perimeter</div>
-            <div class="arch-flow">
-              <div class="arch-node">
-                <span class="arch-node-title">DNS-pinned SSRF guard</span>
-                <span class="arch-node-sub">Validates &amp; pins IP before connect; manual redirects</span>
-              </div>
-              <span class="arch-arrow" aria-hidden="true">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-5-5 5 5-5 5" /></svg>
-              </span>
-              <div class="arch-node">
-                <span class="arch-node-title">HTTP runner</span>
-                <span class="arch-node-sub">100 KB stream cap &middot; 9-header redaction &middot; AbortSignal</span>
-              </div>
-              <span class="arch-arrow" aria-hidden="true">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-5-5 5 5-5 5" /></svg>
-              </span>
-              <div class="arch-node">
-                <span class="arch-node-title">Fail-closed assertions</span>
-                <span class="arch-node-sub">PASS / FAIL / ERROR &rarr; Jest, Pytest, Postman v2.1, SARIF, JUnit</span>
-              </div>
+          <div class="stream-console">
+            <div class="stream-meta">
+              <span id="stream-phase" class="stream-phase">Phase: Idle</span>
+              <span id="stream-eta" class="stream-eta">ETA: &mdash;</span>
             </div>
+            <div class="stream-bar" id="stream-bar" role="progressbar" aria-label="NDJSON preview progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <span class="stream-bar-fill" id="stream-bar-fill"></span>
+            </div>
+            <pre id="stream-log" class="mono-pre pre-wrap stream-log"><code>Press "Play preview" to inspect both streaming phases.</code></pre>
+            <span id="stream-live" class="sr-only" aria-live="polite" aria-atomic="true"></span>
           </div>
         </div>
 
-        <div class="arch-specs">
-          <div class="arch-panel">
-            <h3>Depth profiles &amp; honest streaming</h3>
-            <p>Targets are caps &mdash; small endpoints are never padded with filler tests. Hard validator cap is <code>60</code> via <code>--max-tests</code>.</p>
-            <dl class="depth-spec-list">
-              <div><dt>auto</dt><dd>Scales by body fields, rules &amp; path params (8&ndash;42 target, up to 45 cap)</dd></div>
-              <div><dt>quick</dt><dd>8&ndash;12 target &middot; 1 chunk &middot; 15 default cap</dd></div>
-              <div><dt>standard</dt><dd>18&ndash;22 target &middot; 2 chunks &middot; 24 default cap</dd></div>
-              <div><dt>deep</dt><dd>35&ndash;42 target &middot; 3 chunks &middot; 45 default cap (60 max)</dd></div>
-            </dl>
+        <div class="noscript-only noscript-box">
+          <p><strong>Phase 1 (Generation):</strong> indeterminate progress, literal <code>ETA: &mdash; (generation phase)</code>. <strong>Phase 2 (Execution):</strong> determinate progress bar with ETA computed from completed requests.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Band 4: Security Boundaries & Compact Micro-Tester -->
+    <section id="guards" class="band">
+      <div class="container">
+        <div class="band-head">
+          <h2>Guards before and after the request.</h2>
+          <p>Hardened defaults run identically in the Express server and CLI with no bypass flag.</p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-cell">
+            <h3>DNS-pinned SSRF guard</h3>
+            <p>Blocks RFC1918, IANA, NAT64, and metadata targets; DNS pinning closes TOCTOU rebinding.</p>
+            <ul class="mono-tags"><li>DNS-pinned</li><li>No bypass flag</li></ul>
+          </article>
+          <article class="bento-cell">
+            <h3>Streaming cap &amp; redaction</h3>
+            <p>Caps streamed responses at 100 KB, scrubs 9 headers, and emits POSIX single-quoted cURL.</p>
+            <ul class="mono-tags"><li>100 KB cap</li><li>9 headers</li><li>POSIX cURL</li></ul>
+          </article>
+          <article class="bento-cell">
+            <h3>Review queue &amp; auth</h3>
+            <p>Groups ambiguous cases under <code>requiresReview</code>. Named environments attach auth by variable name.</p>
+            <ul class="mono-tags"><li>requiresReview</li><li>Per-env auth</li></ul>
+          </article>
+          <article class="bento-cell">
+            <h3>Exports &amp; CI reporters</h3>
+            <p>Export Jest, Pytest, or Postman v2.1 suites. Run CLI with 5 structured report formats.</p>
+            <ul class="mono-tags"><li>Jest / Pytest</li><li>Postman v2.1</li><li>SARIF / JUnit</li></ul>
+          </article>
+        </div>
+
+        <div class="guard-tester">
+          <div class="wf-bar">
+            <div class="tab-rail" data-sliding role="tablist" aria-label="Security proof previews">
+              <span class="tab-underline" aria-hidden="true"></span>
+              <button type="button" role="tab" id="gtab-ssrf" aria-controls="gpanel-ssrf" aria-selected="true" data-guard="ssrf" tabindex="0">SSRF classifier</button>
+              <button type="button" role="tab" id="gtab-redact" aria-controls="gpanel-redact" aria-selected="false" data-guard="redact" tabindex="-1">9-header redaction</button>
+            </div>
           </div>
 
-          <div class="arch-panel">
-            <h3>8 fail-closed assertion operators</h3>
-            <p>Path lookups enforce own-property access and block <code>__proto__</code>, <code>constructor</code>, and <code>prototype</code>. Any unknown operator fails closed.</p>
-            <div class="op-grid" aria-label="Supported assertion operators">
-              <code class="op-tag">equals / eq</code>
-              <code class="op-tag">notEquals / neq</code>
-              <code class="op-tag">exists</code>
-              <code class="op-tag">notExists</code>
-              <code class="op-tag">type</code>
-              <code class="op-tag">greaterThan / gt</code>
-              <code class="op-tag">lessThan / lt</code>
-              <code class="op-tag">contains</code>
+          <div class="stack-panels">
+            <div id="gpanel-ssrf" class="wf-panel" role="tabpanel" aria-labelledby="gtab-ssrf" data-active>
+              <form id="ssrf-form" class="ssrf-form" autocomplete="off">
+                <label class="field-label" for="ssrf-input">Test URL or IP literal (client-side preview)</label>
+                <div class="ssrf-input-row">
+                  <input id="ssrf-input" type="text" value="http://169.254.169.254/latest/meta-data" spellcheck="false" />
+                  <button type="submit" class="btn btn-secondary">Classify</button>
+                </div>
+                <div class="chip-row" aria-label="SSRF sample targets">
+                  <button type="button" class="chip-btn" data-ssrf="http://169.254.169.254/latest/meta-data">169.254.169.254</button>
+                  <button type="button" class="chip-btn" data-ssrf="http://10.0.0.1/admin">10.0.0.1</button>
+                  <button type="button" class="chip-btn" data-ssrf="http://[64:ff9b::10.0.0.1]/">64:ff9b::10.0.0.1</button>
+                  <button type="button" class="chip-btn" data-ssrf="https://api.example.com/orders">api.example.com</button>
+                </div>
+              </form>
+              <div id="ssrf-result" class="ssrf-result" role="status" aria-live="polite">
+                <span id="ssrf-badge" class="verdict-badge" data-tone="fail">BLOCKED</span>
+                <span id="ssrf-msg"></span>
+              </div>
             </div>
-            <p class="arch-panel-note">Ambiguous expectations stay in the grouped <code>requiresReview</code> queue until confirmed &mdash; they never silently default to pass.</p>
+
+            <div id="gpanel-redact" class="wf-panel" role="tabpanel" aria-labelledby="gtab-redact">
+              <div class="redact-bar">
+                <span class="field-label">Shared 9-header redaction policy</span>
+                <button type="button" id="redact-toggle" class="btn btn-secondary" aria-pressed="false">Show placeholder raw</button>
+              </div>
+              <pre id="redact-pre" class="mono-pre"><code></code></pre>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
-    <section id="stream" class="section section-tinted">
-      <div class="container">
-        <div class="section-header">
-          <h2>Watch depth chunking &amp; live NDJSON streaming</h2>
-          <p>Phase 1 reports real stage, chunk, and elapsed time with no fake ETA while AI generates. Phase 2 tracks deterministic execution with a live countdown.</p>
+    <!-- Band 5: CLI, Reporters & Exports -->
+    <section id="cli" class="band band-surface">
+      <div class="container spine">
+        <div class="band-head">
+          <h2>From local run to CI gate.</h2>
+          <p>Same deterministic runner and exit codes locally or in CI (0 pass, 1 fail/review, 2 error).</p>
         </div>
 
-        <div class="stream-panel">
-          <div class="stream-bar">
-            <div class="depth-tabs sliding-group" data-sliding role="radiogroup" aria-label="Simulated test depth">
-              <span class="sliding-indicator" aria-hidden="true"></span>
-              <button type="button" class="depth-btn" role="radio" aria-checked="false" data-depth="quick">Quick</button>
-              <button type="button" class="depth-btn is-active" role="radio" aria-checked="true" data-depth="standard">Standard</button>
-              <button type="button" class="depth-btn" role="radio" aria-checked="false" data-depth="deep">Deep</button>
+        <div class="wf-frame">
+          <div class="wf-bar">
+            <div class="tab-rail" id="workflow-tabs" data-sliding role="tablist" aria-label="CLI, reporters, and exports">
+              <span class="tab-underline" aria-hidden="true"></span>
+              <button type="button" role="tab" id="wtab-cli" aria-controls="wpanel-cli" aria-selected="true" data-wf="cli" tabindex="0">CLI</button>
+              <button type="button" role="tab" id="wtab-reporters" aria-controls="wpanel-reporters" aria-selected="false" data-wf="reporters" tabindex="-1">Reporters</button>
+              <button type="button" role="tab" id="wtab-exports" aria-controls="wpanel-exports" aria-selected="false" data-wf="exports" tabindex="-1">Exports</button>
             </div>
-            <div class="stream-actions">
-              <button type="button" id="stream-start" class="btn-run btn-run-accent">Simulate run</button>
-              <button type="button" id="stream-cancel" class="btn-run" disabled>Cancel</button>
-            </div>
+            <button type="button" id="wf-copy" class="btn btn-secondary btn-copy" aria-label="Copy">Copy</button>
           </div>
 
-          <div class="stream-grid">
-            <div class="stream-status">
-              <div class="stream-phase-row">
-                <span id="stream-phase" class="stream-phase">Ready &mdash; Standard targets 18&ndash;22 cases across 2 chunks</span>
-                <span id="stream-clock" class="stream-clock">0.0s</span>
-              </div>
-              <div class="stream-progress-track" role="progressbar" aria-label="Simulated run progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="stream-progressbar">
-                <div class="stream-progress-fill" id="stream-progress-fill"></div>
-              </div>
-              <div class="stream-metrics">
-                <span id="stream-eta">ETA: &mdash; (generation phase)</span>
-                <span id="stream-counts">0 passed &middot; 0 failed &middot; 0 deduped</span>
-              </div>
-              <p class="module-note">Simulated browser playback of the NDJSON contract from <code>POST /api/analyze?stream=1</code> and <code>POST /api/run-tests?stream=1</code>. Deep uses <code>3</code> chunks per <code>server/utils/depthConfig.js</code>.</p>
+          <div class="stack-panels">
+            <div id="wpanel-cli" class="wf-panel" role="tabpanel" aria-labelledby="wtab-cli" data-active>
+              <h3 class="noscript-only panel-title">CLI workflow</h3>
+              <pre id="cli-pre" class="mono-pre"><code>$ npm run cli -- init \
+    --target https://staging.api.example.com \
+    --env development,staging,production --secret API_KEY --yes
+<span class="out">Wrote apiforge.config.json (placeholder names only; zero secret values).</span>
+
+$ npm run cli -- import openapi.yaml --out apiforge.suite.json --depth standard
+<span class="out">Imported deterministic suite (schemaVersion: 1).</span>
+
+$ npm run cli -- run apiforge.suite.json \
+    --env staging --ci --format junit --output apiforge-results.xml
+<span class="out">Exit 0: all pass | Exit 1: fail or review | Exit 2: config or runtime error.</span></code></pre>
             </div>
 
-            <pre id="stream-log" class="stream-log" aria-label="Simulated NDJSON event log" aria-live="polite"></pre>
+            <div id="wpanel-reporters" class="wf-panel" role="tabpanel" aria-labelledby="wtab-reporters">
+              <h3 class="noscript-only panel-title">CLI reporters</h3>
+              <div class="sub-tabs js-only" role="tablist" aria-label="Reporter format">
+                <button type="button" role="tab" aria-selected="true" data-rep="text" tabindex="0">text</button>
+                <button type="button" role="tab" aria-selected="false" data-rep="json" tabindex="-1">json</button>
+                <button type="button" role="tab" aria-selected="false" data-rep="junit" tabindex="-1">junit</button>
+                <button type="button" role="tab" aria-selected="false" data-rep="sarif" tabindex="-1">sarif</button>
+                <button type="button" role="tab" aria-selected="false" data-rep="summary" tabindex="-1">summary</button>
+              </div>
+              <pre id="rep-pre" class="mono-pre"><code>APIForge run - suite: Orders API - environment: staging
+Total: 3  Passed: 1  Failed: 1  Errors: 0  Needs review: 1  Skipped: 0  Duration: 34ms
+
+Issues:
+  [FAIL] demo-004 - Negative quantity: Expected HTTP 400, but received 201
+  [NEEDS REVIEW] demo-009 - Tax exempt rule: Expected behavior must be confirmed</code></pre>
+              <p class="panel-note" id="rep-note">Illustrative sample output for supported CLI reporters.</p>
+            </div>
+
+            <div id="wpanel-exports" class="wf-panel" role="tabpanel" aria-labelledby="wtab-exports">
+              <h3 class="noscript-only panel-title">Suite exports</h3>
+              <div class="sub-tabs js-only" role="tablist" aria-label="Export format">
+                <button type="button" role="tab" aria-selected="true" data-exp="curl" tabindex="0">POSIX cURL</button>
+                <button type="button" role="tab" aria-selected="false" data-exp="jest" tabindex="-1">Jest</button>
+                <button type="button" role="tab" aria-selected="false" data-exp="pytest" tabindex="-1">Pytest</button>
+                <button type="button" role="tab" aria-selected="false" data-exp="postman" tabindex="-1">Postman v2.1</button>
+              </div>
+              <pre id="exp-pre" class="mono-pre"><code>curl -X 'POST' 'http://localhost:5000/api/demo/orders' \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: REDACTED_FOR_SECURITY' \
+  -d '{"productId":101,"quantity":-1,"unitPrice":500}'</code></pre>
+              <p class="panel-note" id="exp-note">Uses real <code>POST /api/demo/orders</code> schema; sensitive headers stay redacted.</p>
+            </div>
           </div>
         </div>
+        <span id="wf-copy-live" class="sr-only" aria-live="polite" aria-atomic="true"></span>
       </div>
     </section>
 
-    <section id="security" class="section">
-      <div class="container">
-        <div class="section-header section-header-row">
+    <!-- Band 6: Limits, FAQ & Minimal Footer -->
+    <section id="faq" class="band">
+      <div class="container spine">
+        <div class="band-head">
+          <h2>Limits and questions.</h2>
+          <p>What APIForge intentionally refuses to hide, guess, or fake.</p>
+        </div>
+
+        <dl class="limits-list">
           <div>
-            <h2>Defense-in-depth by default</h2>
-            <p>Probe literal SSRF target rules and inspect 9-header redaction plus the 100 KB response stream cap.</p>
+            <dt>AI proposes, never grades</dt>
+            <dd>Gemini or Gemma writes test cases; HTTP status and fail-closed assertions decide pass or fail.</dd>
           </div>
-          <a href="https://github.com/INSVikrant54/APIForge/blob/main/server/middleware/ssrfGuard.js" class="inline-link" target="_blank" rel="noopener noreferrer">Inspect ssrfGuard.js &rarr;</a>
-        </div>
-
-        <div class="sec-probe">
-          <div class="sec-probe-bar">
-            <div class="sec-tabs sliding-group" data-sliding role="tablist" aria-label="Security probe mode">
-              <span class="sliding-indicator" aria-hidden="true"></span>
-              <button type="button" class="sec-tab is-active" role="tab" aria-selected="true" data-sec="ssrf">SSRF URL Probe</button>
-              <button type="button" class="sec-tab" role="tab" aria-selected="false" data-sec="redact">Redaction &amp; 100 KB Cap</button>
-            </div>
+          <div>
+            <dt>No fake ETAs</dt>
+            <dd>Phase 1 generation shows an indeterminate bar; ETA appears only during execution from finished requests.</dd>
           </div>
-
-          <div id="sec-panel-ssrf" class="sec-panel" role="tabpanel">
-            <form class="ssrf-tester" id="ssrf-form" aria-label="Interactive SSRF Guard URL tester">
-              <div class="ssrf-input-row">
-                <label for="ssrf-input" class="visually-hidden">Target URL to test</label>
-                <input id="ssrf-input" type="text" value="http://169.254.169.254/latest/meta-data" placeholder="https://api.example.com/orders" autocomplete="off" spellcheck="false" />
-                <button type="submit" class="btn-run btn-run-accent">Check URL</button>
-              </div>
-              <div class="ssrf-chips" aria-label="Sample SSRF test targets">
-                <button type="button" class="chip-btn" data-url="http://127.0.0.1:8080/admin">127.0.0.1:8080</button>
-                <button type="button" class="chip-btn" data-url="http://localhost:3000/orders">localhost:3000</button>
-                <button type="button" class="chip-btn is-active" data-url="http://169.254.169.254/latest/meta-data">169.254.169.254</button>
-                <button type="button" class="chip-btn" data-url="http://[::ffff:127.0.0.1]/health">[::ffff:127.0.0.1]</button>
-                <button type="button" class="chip-btn" data-url="http://[64:ff9b::7f00:1]/">[64:ff9b::7f00:1]</button>
-                <button type="button" class="chip-btn" data-url="/api/demo/orders">/api/demo/orders</button>
-                <button type="button" class="chip-btn" data-url="https://api.example.com/v1/orders">https://api.example.com</button>
-              </div>
-              <div id="ssrf-verdict" class="ssrf-verdict" role="status" aria-live="polite"></div>
-              <p class="module-note">Browser checks literal URLs, IPs, and protocols only. DNS resolution &amp; IP pinning run server-side and in the CLI via <code>validateTargetUrl()</code>.</p>
-            </form>
+          <div>
+            <dt>SSRF guard scope</dt>
+            <dd>Blocks private, IANA, NAT64, metadata, and DNS-rebinding targets; target API auth stays yours.</dd>
           </div>
-
-          <div id="sec-panel-redact" class="sec-panel" role="tabpanel" hidden>
-            <div class="redact-grid">
-              <div class="redact-pane">
-                <div class="redact-head">
-                  <span>9-header policy (<code>redactHeaders.js</code> &amp; <code>curlGenerator.js</code>)</span>
-                  <button type="button" id="redact-toggle" class="btn-run">Show raw headers</button>
-                </div>
-                <pre id="redact-code" class="redact-code"></pre>
-              </div>
-              <div class="redact-pane">
-                <div class="redact-head">
-                  <span>Streaming response cap (<code>MAX_RESPONSE_BYTES = 102400</code>)</span>
-                </div>
-                <pre id="cap-code" class="redact-code"></pre>
-              </div>
-            </div>
-            <p class="module-note"><code>sanitizeHeaders()</code> uses <code>[REDACTED]</code> in runtime logs/diffs; <code>generateCurlCommand()</code> uses <code>REDACTED_FOR_SECURITY</code> inside POSIX single quotes. Postman v2.1 strips literal secrets and keeps <code>{{var}}</code> templates.</p>
-          </div>
-        </div>
-
-        <dl class="spec-grid">
-          <div class="spec-item">
-            <dt>DNS-pinned SSRF guard</dt>
-            <dd>Resolves DNS once, blocks private/reserved IPv4, IPv6, NAT64 (<code>64:ff9b::/96</code>), and metadata targets, and pins the validated IP with manual redirects.</dd>
-          </div>
-          <div class="spec-item">
-            <dt>Streaming 100 KB response cap</dt>
-            <dd><code>readResponseStreamBounded()</code> counts chunks directly and destroys both stream and request socket when exceeding <code>100 * 1024</code> bytes.</dd>
-          </div>
-          <div class="spec-item">
-            <dt>Fail-closed assertion engine</dt>
-            <dd>Unknown operators always fail. <code>getValueByPath()</code> enforces own-property access and blocks prototype keys.</dd>
-          </div>
-          <div class="spec-item">
-            <dt>9-header redaction &amp; safe cURL</dt>
-            <dd>Covers auth, cookie, token, and API-key headers everywhere; formats cURL with POSIX single-quote escaping.</dd>
-          </div>
-          <div class="spec-item">
-            <dt>No local bypass flag</dt>
-            <dd>Both server and CLI run <code>validateTargetUrl()</code> identically. Only <code>/api/demo/</code> (relative or same-port <code>5000</code>) is locally exempt.</dd>
-          </div>
-          <div class="spec-item">
-            <dt>Safe Jest &amp; Pytest code-gen</dt>
-            <dd>Uses <code>TEST_API_BASE_URL</code>, full <code>statusCodes</code> arrays, <code>JSON.stringify</code>, and <code>json.loads(r"""...""")</code> &mdash; no brittle string templates.</dd>
+          <div>
+            <dt>Offline vs. hosted demo</dt>
+            <dd>This page simulates <code>/api/demo/orders</code> locally; Render free tier cold-starts in ~1 min if idle.</dd>
           </div>
         </dl>
 
-        <p class="redacted-note">
-          <strong>Redacted headers (9):</strong>
-          <span>authorization &middot; cookie &middot; set-cookie &middot; x-api-key &middot; proxy-authorization &middot; x-auth-token &middot; x-access-token &middot; api-key &middot; x-gemini-api-key</span>
-        </p>
-      </div>
-    </section>
-
-    <section id="categories" class="section section-tinted">
-      <div class="container">
-        <div class="section-header section-header-tight">
-          <h2>7 edge-case categories</h2>
-          <p>Select a category to inspect an adversarial payload generated for <code>POST /api/demo/orders</code>.</p>
-        </div>
-
-        <div class="cat-layout">
-          <div class="cat-list" id="category-grid" role="tablist" aria-label="Edge-case categories">
-            <button type="button" class="cat-item is-active" role="tab" aria-selected="true" data-cat="happy_path"><code class="cat-tag">happy_path</code><span>Valid 2xx baseline shapes</span></button>
-            <button type="button" class="cat-item" role="tab" aria-selected="false" data-cat="missing_field"><code class="cat-tag">missing_field</code><span>Drops required keys for 500s</span></button>
-            <button type="button" class="cat-item" role="tab" aria-selected="false" data-cat="type_validation"><code class="cat-tag">type_validation</code><span>Wrong types &amp; nulls</span></button>
-            <button type="button" class="cat-item" role="tab" aria-selected="false" data-cat="boundary"><code class="cat-tag">boundary</code><span>Zero, -1 &amp; limit edges</span></button>
-            <button type="button" class="cat-item" role="tab" aria-selected="false" data-cat="business_rule"><code class="cat-tag">business_rule</code><span>Breaks plain-English rules</span></button>
-            <button type="button" class="cat-item" role="tab" aria-selected="false" data-cat="malformed_input"><code class="cat-tag">malformed_input</code><span>Empty or broken structures</span></button>
-            <button type="button" class="cat-item" role="tab" aria-selected="false" data-cat="inconsistent_data"><code class="cat-tag">inconsistent_data</code><span>Conflicting fields &rarr; review</span></button>
-          </div>
-          <div class="cat-preview" id="cat-preview" aria-live="polite">
-            <div class="cat-preview-head">
-              <code id="cat-preview-title">happy_path</code>
-              <span id="cat-preview-expect" class="badge badge-pass">Expected: 201</span>
-            </div>
-            <pre id="cat-preview-body" class="cat-preview-code"></pre>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section id="cli" class="section">
-      <div class="container">
-        <div class="section-header">
-          <h2>Run the same engine in your terminal &amp; CI</h2>
-          <p>Shared runner, SSRF guard, and resolver via <code>apiforge</code>. Exit codes: <code>0</code> pass, <code>1</code> fail or review, <code>2</code> error.</p>
-        </div>
-
-        <div class="cli-grid">
-          <div class="terminal-panel">
-            <div class="terminal-bar">
-              <div class="cli-tabs sliding-group" data-sliding role="tablist" aria-label="CLI command examples">
-                <span class="sliding-indicator" aria-hidden="true"></span>
-                <button type="button" class="cli-tab is-active" role="tab" aria-selected="true" data-cli="init">init</button>
-                <button type="button" class="cli-tab" role="tab" aria-selected="false" data-cli="import">import</button>
-                <button type="button" class="cli-tab" role="tab" aria-selected="false" data-cli="run">run</button>
-              </div>
-              <button type="button" id="cli-copy" class="copy-btn">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                </svg>
-                <span>Copy</span>
-              </button>
-            </div>
-            <div class="terminal-body">
-              <pre id="cli-code" class="terminal-code"></pre>
-              <p id="cli-caption" class="terminal-caption"></p>
-            </div>
-          </div>
-
-          <div class="terminal-panel">
-            <div class="terminal-bar">
-              <div class="fmt-tabs sliding-group" data-sliding role="tablist" aria-label="CLI output format previews">
-                <span class="sliding-indicator" aria-hidden="true"></span>
-                <button type="button" class="fmt-tab is-active" role="tab" aria-selected="true" data-fmt="text">text</button>
-                <button type="button" class="fmt-tab" role="tab" aria-selected="false" data-fmt="json">json</button>
-                <button type="button" class="fmt-tab" role="tab" aria-selected="false" data-fmt="junit">junit</button>
-                <button type="button" class="fmt-tab" role="tab" aria-selected="false" data-fmt="sarif">sarif</button>
-                <button type="button" class="fmt-tab" role="tab" aria-selected="false" data-fmt="summary">summary</button>
-              </div>
-              <button type="button" id="fmt-copy" class="copy-btn">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                </svg>
-                <span>Copy</span>
-              </button>
-            </div>
-            <div class="terminal-body">
-              <pre id="fmt-code" class="terminal-code fmt-code"></pre>
-              <p id="fmt-caption" class="terminal-caption"></p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section id="compare" class="section section-tinted">
-      <div class="container">
-        <div class="section-header">
-          <h2>Where APIForge fits</h2>
-          <p>Factual comparison across real developer tools &mdash; including when another tool is the smarter pick.</p>
-        </div>
-        <div class="table-wrap">
-          <table class="compare-table" id="compare-table">
-            <thead>
-              <tr>
-                <th>Dimension</th>
-                <th class="highlight-col">APIForge v2.2.0</th>
-                <th>Bruno</th>
-                <th>Hurl</th>
-                <th>Schemathesis</th>
-                <th>Hoppscotch</th>
-                <th>Postman</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td data-label="Dimension">License &amp; account</td>
-                <td class="highlight-col" data-label="APIForge v2.2.0">MIT &middot; No account</td>
-                <td data-label="Bruno">OSS core + paid tiers &middot; No account</td>
-                <td data-label="Hurl">Apache-2.0 &middot; No account</td>
-                <td data-label="Schemathesis">MIT &middot; No account</td>
-                <td data-label="Hoppscotch">MIT core + EE &middot; Optional login</td>
-                <td data-label="Postman">Proprietary &middot; Account required</td>
-              </tr>
-              <tr>
-                <td data-label="Dimension">Primary job</td>
-                <td class="highlight-col" data-label="APIForge v2.2.0">AI edge-case synthesis + deterministic runner</td>
-                <td data-label="Bruno">Git-native local API client</td>
-                <td data-label="Hurl">Plain-text HTTP &amp; assert runner</td>
-                <td data-label="Schemathesis">Property-based schema fuzzer</td>
-                <td data-label="Hoppscotch">Browser/desktop API workspace</td>
-                <td data-label="Postman">Cloud API lifecycle platform</td>
-              </tr>
-              <tr>
-                <td data-label="Dimension">Inputs</td>
-                <td class="highlight-col" data-label="APIForge v2.2.0">English rules, OpenAPI 3.0/3.1, Swagger 2.0, Postman v2.1</td>
-                <td data-label="Bruno">OpenCollection, OpenAPI, Postman</td>
-                <td data-label="Hurl">Hand-authored <code>.hurl</code> files</td>
-                <td data-label="Schemathesis">OpenAPI 2/3, GraphQL, gRPC</td>
-                <td data-label="Hoppscotch">Collections, OpenAPI, cURL</td>
-                <td data-label="Postman">Collections, OpenAPI, cURL</td>
-              </tr>
-              <tr>
-                <td data-label="Dimension">AI &amp; verdict authority</td>
-                <td class="highlight-col" data-label="APIForge v2.2.0">Gemini/Gemma proposes; fail-closed runner decides</td>
-                <td data-label="Bruno">Optional BYOK assistant</td>
-                <td data-label="Hurl">None (manual asserts)</td>
-                <td data-label="Schemathesis">Algorithmic fuzzing (no LLM)</td>
-                <td data-label="Hoppscotch">Manual scripting</td>
-                <td data-label="Postman">Postbot scripts (add-on)</td>
-              </tr>
-              <tr>
-                <td data-label="Dimension">CLI formats</td>
-                <td class="highlight-col" data-label="APIForge v2.2.0"><code>text</code>, <code>json</code>, <code>junit</code>, <code>sarif</code>, <code>summary</code></td>
-                <td data-label="Bruno"><code>json</code>, <code>junit</code>, <code>html</code></td>
-                <td data-label="Hurl"><code>text</code>, <code>json</code>, <code>junit</code>, <code>tap</code>, <code>html</code></td>
-                <td data-label="Schemathesis"><code>junit</code>, <code>json</code>, <code>ndjson</code>, <code>har</code>, <code>pytest</code>, etc.</td>
-                <td data-label="Hoppscotch"><code>junit</code> (<code>hopp test</code>)</td>
-                <td data-label="Postman"><code>cli</code>, <code>json</code>, <code>junit</code></td>
-              </tr>
-              <tr>
-                <td data-label="Dimension">SSRF &amp; exports</td>
-                <td class="highlight-col" data-label="APIForge v2.2.0">DNS-pinned guard, 100 KB cap, 9-header policy; Jest/Pytest/Postman v2.1/cURL</td>
-                <td data-label="Bruno">Secret masking, Safe Mode CLI</td>
-                <td data-label="Hurl">Secret redaction, <code>--resolve</code>, cURL</td>
-                <td data-label="Schemathesis">Token redaction, Pytest, cURL repro</td>
-                <td data-label="Hoppscotch">Masked env vars, multi-protocol</td>
-                <td data-label="Postman">Snippet export, Newman/CLI</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <p class="pick-other">
-          <strong>When to pick another tool:</strong>
-          Need a daily Git-native GUI client for GraphQL, gRPC, or WebSockets? Use <strong>Bruno</strong> or <strong>Hoppscotch</strong>. Want a single Rust binary for hand-written HTTP chains? Use <strong>Hurl</strong>. Want high-volume randomized schema fuzzing across thousands of generated inputs? Pair with <strong>Schemathesis</strong>. Use <strong>APIForge</strong> to turn plain-English rules, OpenAPI specs, or Postman collections into adversarial edge-case suites verified deterministically and exported straight into your repo.
-        </p>
-      </div>
-    </section>
-
-    <section id="faq" class="section">
-      <div class="container">
-        <div class="section-header">
-          <h2>Technical FAQ</h2>
-          <p>Straight answers to the architecture, SSRF, privacy, and lock-in questions engineers ask first.</p>
-        </div>
-
         <div class="faq-list">
-          <details class="faq-item" open>
-            <summary><span>How do I know AI isn&rsquo;t hallucinating passing checks?</span></summary>
-            <div class="faq-body">
-              <p>Gemini and Gemma never send HTTP requests and never inspect responses to decide pass or fail. The model only proposes structured candidate test cases. APIForge&rsquo;s deterministic runner executes real HTTP requests, and the fail-closed assertion engine evaluates status codes and its 8 declarative operators (<code>equals</code>/<code>eq</code>, <code>notEquals</code>/<code>neq</code>, <code>exists</code>, <code>notExists</code>, <code>type</code>, <code>greaterThan</code>/<code>gt</code>, <code>lessThan</code>/<code>lt</code>, <code>contains</code>). Unknown operators always fail, and ambiguous expectations pause behind <code>requiresReview</code> until confirmed.</p>
-            </div>
+          <details>
+            <summary>
+              <span>Does AI decide pass or fail?</span>
+              <svg class="faq-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            </summary>
+            <p>No. Gemini or Gemma only proposes test cases. A deterministic HTTP runner and fail-closed assertion engine execute real requests and decide pass or fail.</p>
           </details>
-
-          <details class="faq-item">
-            <summary><span>How does the SSRF guard handle my own <code>localhost</code> dev server?</span></summary>
-            <div class="faq-body">
-              <p><code>validateTargetUrl(rawUrl, localPort = 5000, lookupFn = dns.lookup)</code> in <code>server/middleware/ssrfGuard.js</code> runs identically in both the Express server and <code>apiforge run</code> (via <code>cli/lib/runTest.js</code> &rarr; <code>testRunner.js</code> &rarr; <code>httpExecutor.js</code>). There is <strong>no disable or bypass flag</strong> in <code>apiforge run</code>.</p>
-              <p>It blocks <code>localhost</code>, <code>*.localhost</code>, <code>127.0.0.1</code>, <code>::1</code>, <code>0.0.0.0</code>, private/reserved IPv4 &amp; IPv6, NAT64 (<code>64:ff9b::/96</code>), cloud metadata hosts (<code>169.254.169.254</code>, <code>metadata.google.internal</code>, <code>metadata.internal</code>), and DNS resolutions into those ranges. The <strong>only</strong> local exception is <code>/api/demo/</code> (either as a relative path, or over <code>http</code>/<code>https</code> on <code>localhost</code>, <code>127.0.0.1</code>, or <code>::1</code> matching <code>localPort</code>, default <code>5000</code>). To test an arbitrary local server such as <code>http://localhost:3000</code>, export the generated Jest, Pytest, or Postman v2.1 suite and run it locally, or target a staging or tunneled public URL.</p>
-            </div>
+          <details>
+            <summary>
+              <span>What specs and formats can I import?</span>
+              <svg class="faq-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            </summary>
+            <p>Plain-English rules, OpenAPI 3.0 or 3.1, Swagger 2.0, or Postman v2.1 collections.</p>
           </details>
-
-          <details class="faq-item">
-            <summary><span>What leaves my machine when I run APIForge?</span></summary>
-            <div class="faq-body">
-              <p>Only the plain-English rules or API contract you submit for test generation go to your configured Gemini or Gemma provider. Browser BYOK keys stay in session storage and are sent in <code>x-gemini-api-key</code> without being saved server-side. Runtime logs and diffs scrub 9 sensitive headers with <code>[REDACTED]</code>, generated cURL replaces them with <code>REDACTED_FOR_SECURITY</code>, and the built-in <code>/api/demo/orders</code> sandbox runs offline with no API key.</p>
-            </div>
+          <details>
+            <summary>
+              <span>Does this sandbox need an API key?</span>
+              <svg class="faq-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            </summary>
+            <p>No. The Verdict Gate simulates POST /api/demo/orders locally in your browser with zero API key and zero Render cold start.</p>
           </details>
-
-          <details class="faq-item">
-            <summary><span>Am I locked into APIForge&rsquo;s runner or file format?</span></summary>
-            <div class="faq-body">
-              <p>No. Everything is MIT-licensed. Run suites headlessly in CI with <code>text</code>, <code>json</code>, <code>junit</code>, <code>sarif</code>, or <code>summary</code> reporters, or export standalone <strong>Jest</strong> and <strong>Pytest</strong> suites (driven by <code>TEST_API_BASE_URL</code>), <strong>Postman v2.1</strong> collections (literal sensitive headers stripped; <code>{{var}}</code> templates preserved), and POSIX single-quoted cURL commands directly into your repository.</p>
-            </div>
+          <details>
+            <summary>
+              <span>Why is there no ETA during generation?</span>
+              <svg class="faq-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            </summary>
+            <p>LLM response time is unpredictable, so Phase 1 shows an indeterminate bar with no ETA. Phase 2 computes an ETA only after real requests finish.</p>
           </details>
-        </div>
-      </div>
-    </section>
-
-    <section id="quickstart" class="section section-closing">
-      <div class="container closing-layout">
-        <div class="closing-copy">
-          <h2>Run locally or open the hosted app</h2>
-          <p>Clone locally for instant startup on Node &gt;= 24 with no API key required for the demo, or launch the Render deployment.</p>
-          <div class="hero-actions">
-            <a href="https://github.com/INSVikrant54/APIForge" class="btn btn-primary" target="_blank" rel="noopener noreferrer">View on GitHub</a>
-            <a href="https://apiforge-ofwf.onrender.com/" class="btn btn-secondary" target="_blank" rel="noopener noreferrer">Open hosted demo &#8599;</a>
-          </div>
-          <p class="closing-note">Hosted demo runs on Render free tier (~1 min cold start if idle). Built-in <code>/api/demo/orders</code> works offline with no API key.</p>
-        </div>
-        <div class="terminal-panel">
-          <div class="terminal-bar">
-            <span class="terminal-title">Local quickstart</span>
-            <button type="button" id="qs-copy" class="copy-btn">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-              </svg>
-              <span>Copy</span>
-            </button>
-          </div>
-          <pre id="qs-code" class="terminal-code terminal-code-padded">git clone https://github.com/INSVikrant54/APIForge.git
-cd APIForge &amp;&amp; npm run install:all
-npm run dev
-# Open http://localhost:5173</pre>
+          <details>
+            <summary>
+              <span>What can I export and run in CI?</span>
+              <svg class="faq-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            </summary>
+            <p>Export POSIX single-quoted cURL, Jest, Pytest, or Postman v2.1 suites. Run apiforge with text, json, junit, sarif, or summary reporters.</p>
+          </details>
         </div>
       </div>
     </section>
   </main>
 
-  <footer class="footer">
-    <div class="container footer-inner">
-      <div class="footer-meta">
-        <span>APIForge v2.2.0 &middot; MIT License</span>
-        <span aria-hidden="true">&middot;</span>
-        <span>Static HTML/CSS/JS &middot; Zero trackers</span>
-      </div>
-      <div class="footer-links">
-        <a href="https://apiforge-ofwf.onrender.com/" target="_blank" rel="noopener noreferrer">Live demo</a>
+  <footer class="site-footer">
+    <div class="spine footer-inner">
+      <span>APIForge v2.2.0 &middot; MIT License</span>
+      <nav aria-label="Footer">
         <a href="https://github.com/INSVikrant54/APIForge" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a href="https://github.com/INSVikrant54/APIForge/blob/main/README.md" target="_blank" rel="noopener noreferrer">README</a>
-        <a href="https://github.com/INSVikrant54/APIForge/releases/tag/v2.2.0" target="_blank" rel="noopener noreferrer">Releases</a>
-        <a href="https://github.com/INSVikrant54/APIForge/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">License</a>
-      </div>
+        <a href="https://apiforge-ofwf.onrender.com/" target="_blank" rel="noopener noreferrer">Hosted demo (Render free tier &middot; ~1 min cold start if idle)</a>
+        <a href="#sandbox">Top</a>
+      </nav>
     </div>
   </footer>
 
