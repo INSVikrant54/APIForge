@@ -102,6 +102,17 @@ export default function TestSuitePanel({
   }
 
   const visibleReviewTests = filteredTests.filter(t => t.requiresReview && !t.confirmed);
+  const totalReviewTests = tests.filter(t => t.requiresReview && !t.confirmed).length;
+  const statusCounts = {
+    all: tests.length,
+    review: totalReviewTests,
+    selected: selectedCount,
+    passed: tests.filter(t => results?.find(r => r.id === t.id)?.status === 'PASS').length,
+    failed: tests.filter(t => {
+      const st = results?.find(r => r.id === t.id)?.status;
+      return st === 'FAIL' || st === 'ERROR';
+    }).length
+  };
   const failedTestIds = tests
     .filter(test => {
       if (test.requiresReview && !test.confirmed) return false;
@@ -163,13 +174,34 @@ export default function TestSuitePanel({
       )}
 
       {summary && (
-        <div className="suite-stats">
-          <span className="suite-stat suite-stat-neutral">{summary.total} tests</span>
-          <span className="suite-stat suite-stat-pass">{summary.passed} passed</span>
-          {summary.failed > 0 && <span className="suite-stat suite-stat-fail">{summary.failed} failed</span>}
-          {summary.errors > 0 && <span className="suite-stat suite-stat-warn">{summary.errors} could not run</span>}
-          {summary.needsReview > 0 && <span className="suite-stat suite-stat-warn">{summary.needsReview} need review</span>}
-        </div>
+        <>
+          <div className="suite-stats">
+            <span className="suite-stat suite-stat-neutral tabular-nums">{summary.total} tests</span>
+            <span className="suite-stat suite-stat-pass tabular-nums">{summary.passed} passed</span>
+            {summary.failed > 0 && <span className="suite-stat suite-stat-fail tabular-nums">{summary.failed} failed</span>}
+            {summary.errors > 0 && <span className="suite-stat suite-stat-warn tabular-nums">{summary.errors} could not run</span>}
+            {summary.needsReview > 0 && <span className="suite-stat suite-stat-warn tabular-nums">{summary.needsReview} need review</span>}
+          </div>
+          {summary.total > 0 && (
+            <div className="verdict-bar" aria-hidden="true">
+              {summary.passed > 0 && (
+                <span className="verdict-bar-pass" style={{ flexGrow: summary.passed }} />
+              )}
+              {summary.failed > 0 && (
+                <span className="verdict-bar-fail" style={{ flexGrow: summary.failed }} />
+              )}
+              {(summary.errors + summary.needsReview) > 0 && (
+                <span className="verdict-bar-warn" style={{ flexGrow: summary.errors + summary.needsReview }} />
+              )}
+              {Math.max(0, summary.total - summary.passed - summary.failed - summary.errors - summary.needsReview) > 0 && (
+                <span
+                  className="verdict-bar-neutral"
+                  style={{ flexGrow: Math.max(0, summary.total - summary.passed - summary.failed - summary.errors - summary.needsReview) }}
+                />
+              )}
+            </div>
+          )}
+        </>
       )}
 
       <div className="visually-hidden" role="status" aria-live="polite">
@@ -189,16 +221,6 @@ export default function TestSuitePanel({
           <button type="button" onClick={onDeselectAll} disabled={running} className="btn btn-secondary btn-sm" title="Deselect all tests">
             <Square size={13} aria-hidden="true" />
             <span>None</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleConfirmVisible}
-            disabled={running || visibleReviewTests.length === 0}
-            className="btn btn-secondary btn-sm"
-            title="Confirm the expected behavior for every visible test that needs review"
-          >
-            <CheckCircle2 size={13} aria-hidden="true" />
-            <span>Confirm visible</span>
           </button>
           <button type="button" onClick={() => setExpandAll(value => !value)} className="btn btn-secondary btn-sm">
             <span>{expandAll ? 'Collapse details' : 'Expand details'}</span>
@@ -229,6 +251,28 @@ export default function TestSuitePanel({
         </button>
       </div>
 
+      {/* Bulk review strip: hosts the single Confirm visible button */}
+      {(totalReviewTests > 0 || visibleReviewTests.length > 0) && (
+        <div className="review-strip" role="region" aria-label="Review queue actions">
+          <span className="review-strip-text tabular-nums">
+            <AlertTriangle size={14} className="inline-icon-warn" aria-hidden="true" />
+            <span>
+              {totalReviewTests} {totalReviewTests === 1 ? 'test awaits' : 'tests await'} review &mdash; confirm expected behavior before running.
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={handleConfirmVisible}
+            disabled={running || visibleReviewTests.length === 0}
+            className="btn btn-secondary btn-sm"
+            title="Confirm the expected behavior for every visible test that needs review"
+          >
+            <CheckCircle2 size={13} aria-hidden="true" />
+            <span>Confirm visible</span>
+          </button>
+        </div>
+      )}
+
       <div className="suite-filters">
         {STATUS_PILLS.map(([value, label]) => (
           <button
@@ -238,7 +282,8 @@ export default function TestSuitePanel({
             aria-pressed={statusFilter === value}
             className={`filter-chip ${statusFilter === value ? 'filter-chip-active' : ''}`}
           >
-            {label}
+            <span>{label}</span>
+            <span className="filter-chip-count tabular-nums">{statusCounts[value]}</span>
           </button>
         ))}
 

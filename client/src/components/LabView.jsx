@@ -393,6 +393,7 @@ export default function LabView({
             onChangeConfig={setConfig}
             onGeneratePlan={handleGeneratePlan}
             loading={loadingPlan}
+            running={runningTests}
             error={planError}
             activeModel={activeModel}
             depth={depth}
