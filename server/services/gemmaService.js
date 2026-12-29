@@ -274,19 +274,69 @@ export function isRateLimitError(err) {
   return false;
 }
 
-function createQuotaError(err, retryAfterMs) {
+function buildQuotaMessage(retryAfterMs) {
   const retryHint = retryAfterMs !== null
     ? ` Retry after ${Math.max(1, Math.ceil(retryAfterMs / 1000))}s.`
     : '';
-  let detail = '';
+  return `Gemini API rate limit or quota exceeded (429 / RESOURCE_EXHAUSTED).${retryHint} Please wait before retrying or check your API quota.`;
+}
+
+/**
+ * Maps raw AI provider / network errors to short, safe client-facing copy.
+ * Never returns raw JSON payloads, request IDs, or upstream error bodies.
+ */
+export function formatAiError(err) {
+  const rawMsg = String(err?.message || '');
+  let parsedCode = null;
+  let parsedStatus = '';
   try {
-    const parsed = JSON.parse(String(err?.message || ''));
-    if (parsed?.error?.message) detail = ` (${parsed.error.message})`;
+    const parsed = JSON.parse(rawMsg);
+    if (parsed && typeof parsed === 'object' && parsed.error && typeof parsed.error === 'object') {
+      parsedCode = Number(parsed.error.code) || null;
+      parsedStatus = String(parsed.error.status || '').toUpperCase();
+    }
   } catch (_) {}
 
-  const quotaErr = new Error(
-    `Gemini API rate limit or quota exceeded (429 / RESOURCE_EXHAUSTED).${retryHint} Please wait before retrying or check your API quota.${detail}`
-  );
+  const numCode =
+    Number(err?.status) ||
+    Number(err?.code) ||
+    Number(err?.response?.status) ||
+    parsedCode ||
+    null;
+  const strStatus = String(parsedStatus || err?.status || err?.code || '').toUpperCase();
+
+  if (numCode === 503 || strStatus === 'UNAVAILABLE' || /\b503\b/.test(rawMsg) || rawMsg.includes('UNAVAILABLE')) {
+    return 'Gemini is temporarily unavailable (503)';
+  }
+  if (isRateLimitError(err)) {
+    return 'rate limit or quota exceeded (429)';
+  }
+  if (
+    numCode === 401 ||
+    numCode === 403 ||
+    strStatus === 'API_KEY_INVALID' ||
+    strStatus === 'PERMISSION_DENIED' ||
+    /\b(401|403)\b/.test(rawMsg) ||
+    rawMsg.includes('API_KEY_INVALID') ||
+    rawMsg.includes('PERMISSION_DENIED')
+  ) {
+    return 'API key rejected — check your key in Settings';
+  }
+  if (rawMsg.includes('No Gemini API key available')) {
+    return 'no Gemini API key configured in Settings';
+  }
+  if (
+    strStatus === 'ECONNRESET' ||
+    strStatus === 'ETIMEDOUT' ||
+    /timeout|timed out|fetch failed|ECONNRESET|ETIMEDOUT/i.test(rawMsg)
+  ) {
+    return 'connection timed out';
+  }
+  return 'AI service error';
+}
+
+function createQuotaError(err, retryAfterMs) {
+  const quotaErr = new Error(buildQuotaMessage(retryAfterMs));
   quotaErr.status = 429;
   quotaErr.code = 'RESOURCE_EXHAUSTED';
   if (retryAfterMs !== null) {
@@ -649,7 +699,8 @@ export async function generateTestPlan(apiConfig, options = {}) {
       } catch (chunkErr) {
         if (chunkErr?.name === 'AbortError' || signal?.aborted) throw createAbortError();
         if (collectedTests.length > 0 && chunkPlans.length > 1) {
-          partialWarning = `Chunk ${i + 1}/${chunkPlans.length} failed (${chunkErr.message}); returning ${collectedTests.length} tests from completed chunks.`;
+          console.error(`Chunk ${i + 1}/${chunkPlans.length} generation error:`, chunkErr);
+          partialWarning = `Chunk ${i + 1}/${chunkPlans.length} failed (${formatAiError(chunkErr)}); returning ${collectedTests.length} tests from completed chunks.`;
           console.warn(`⚠️ ${partialWarning}`);
           break;
         }
@@ -718,18 +769,27 @@ export async function generateTestPlan(apiConfig, options = {}) {
     if (path.includes('/demo/')) {
       console.warn('⚠️ Gemma API call failed. Falling back to Predefined Offline Demo Suite for demo endpoint.');
       const fallback = getOfflineDemoPlan();
-      fallback.warning = `Live Gemma API call failed (${err.message}). Loaded deterministic demo suite so testing can continue.`;
+      fallback.warning = `Live Gemma API call failed (${formatAiError(err)}). Loaded deterministic demo suite so testing can continue.`;
       const result = applyImportedExpectations(fallback);
       emit({ type: 'complete', data: result });
       return result;
     }
 
-    const wrappedErr = new Error(`Gemma 4 test generation failed: ${err.message}`);
-    if (err?.status === 429 || err?.code === 'RESOURCE_EXHAUSTED') {
+    const isQuota = isRateLimitError(err);
+    const retryAfterMs = isQuota ? parseRetryAfterMs(err) : null;
+    const wrappedErr = new Error(
+      isQuota
+        ? `Gemma 4 test generation failed: ${buildQuotaMessage(retryAfterMs)}`
+        : `Gemma 4 test generation failed: ${formatAiError(err)}`
+    );
+    if (isQuota) {
       wrappedErr.status = 429;
       wrappedErr.code = 'RESOURCE_EXHAUSTED';
-      if (err.retryAfterMs !== undefined) wrappedErr.retryAfterMs = err.retryAfterMs;
+      if (retryAfterMs !== null) wrappedErr.retryAfterMs = retryAfterMs;
+    } else if (Number.isInteger(err?.status) && err.status >= 400 && err.status < 600) {
+      wrappedErr.status = err.status;
     }
+    if (err?.code && !wrappedErr.code) wrappedErr.code = err.code;
     throw wrappedErr;
   }
 }
