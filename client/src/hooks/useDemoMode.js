@@ -17,8 +17,10 @@ export function useDemoMode(onError) {
     try {
       const res = await setDemoMode(newMode);
       setDemoModeState(res);
+      return true;
     } catch (err) {
       onErrorRef.current?.({ message: `Could not switch demo mode: ${err.message}. Check that the API server is running, then try again.` });
+      return false;
     }
   };
 

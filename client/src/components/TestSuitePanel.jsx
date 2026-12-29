@@ -15,6 +15,7 @@ import {
   RotateCcw
 } from 'lucide-react';
 import TestCaseCard from './TestCaseCard.jsx';
+import { generateCurlCommand } from '../../../server/utils/curlGenerator.js';
 
 const CATEGORY_LABELS = {
   happy_path: 'Happy path',
@@ -50,20 +51,24 @@ export default function TestSuitePanel({
   onInspectFailure,
   onOpenExport,
   onConfirmTests,
-  running
+  running,
+  onNotify
 }) {
   const [filterCategory, setFilterCategory] = useState('all');
   const [filterSeverity, setFilterSeverity] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [expandAll, setExpandAll] = useState(false);
   const [collapsedCategories, setCollapsedCategories] = useState([]);
+  const [focusedTestId, setFocusedTestId] = useState(null);
+  const suiteRef = React.useRef(null);
+  const cardRefs = React.useRef(new Map());
 
   if (!testSuite?.tests?.length) {
     return (
       <div className="card empty-state">
         <Layers size={40} aria-hidden="true" />
         <h3>No tests generated yet</h3>
-        <p>Describe the endpoint on the left, then generate a test plan.</p>
+        <p>Describe the endpoint, then generate a test plan.</p>
       </div>
     );
   }
@@ -102,6 +107,17 @@ export default function TestSuitePanel({
   }
 
   const visibleReviewTests = filteredTests.filter(t => t.requiresReview && !t.confirmed);
+  const totalReviewTests = tests.filter(t => t.requiresReview && !t.confirmed).length;
+  const statusCounts = {
+    all: tests.length,
+    review: totalReviewTests,
+    selected: selectedCount,
+    passed: tests.filter(t => results?.find(r => r.id === t.id)?.status === 'PASS').length,
+    failed: tests.filter(t => {
+      const st = results?.find(r => r.id === t.id)?.status;
+      return st === 'FAIL' || st === 'ERROR';
+    }).length
+  };
   const failedTestIds = tests
     .filter(test => {
       if (test.requiresReview && !test.confirmed) return false;
@@ -124,10 +140,86 @@ export default function TestSuitePanel({
     } else {
       for (const id of ids) onUpdateTest(id, { confirmed: true });
     }
+    onNotify?.(`Confirmed ${ids.length} ${ids.length === 1 ? 'test' : 'tests'} for execution`);
+  };
+
+  // Keyboard triage: J/K/Arrow, Enter (wrapper only), C (cURL), R (re-run), X (toggle select), F (next fail).
+  // Strictly guarded against inputs/textareas/selects/contenteditable, interactive controls, and modifier combos.
+  const handleSuiteKeyDown = (event) => {
+    if (event.defaultPrevented) return;
+    const tag = event.target?.tagName?.toLowerCase();
+    if (
+      event.ctrlKey || event.metaKey || event.altKey
+      || tag === 'input' || tag === 'textarea' || tag === 'select'
+      || event.target?.isContentEditable
+    ) return;
+
+    const visibleIds = filteredTests.map((t) => t.id);
+    if (visibleIds.length === 0) return;
+    const key = event.key.toLowerCase();
+    const focusedIdx = visibleIds.indexOf(focusedTestId);
+    const currentTest = focusedIdx !== -1 ? filteredTests[focusedIdx] : null;
+    const currentResult = currentTest ? results?.find((r) => r.id === currentTest.id) : null;
+    const isInteractiveTarget = Boolean(event.target?.closest?.('button, a, summary, [role="tab"], [role="button"]'));
+
+    if (key === 'j' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      const next = focusedIdx === -1 ? 0 : (focusedIdx + 1) % visibleIds.length;
+      const nextId = visibleIds[next];
+      setFocusedTestId(nextId);
+      cardRefs.current.get(nextId)?.focus?.();
+    } else if (key === 'k' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const prev = focusedIdx === -1 ? visibleIds.length - 1 : (focusedIdx - 1 + visibleIds.length) % visibleIds.length;
+      const prevId = visibleIds[prev];
+      setFocusedTestId(prevId);
+      cardRefs.current.get(prevId)?.focus?.();
+    } else if (key === 'f') {
+      const failTests = filteredTests.filter((t) => {
+        const st = results?.find((r) => r.id === t.id)?.status;
+        return st === 'FAIL' || st === 'ERROR';
+      });
+      if (failTests.length === 0) return;
+      event.preventDefault();
+      const curFailIdx = failTests.findIndex((t) => t.id === focusedTestId);
+      const target = failTests[(curFailIdx + 1) % failTests.length];
+      setFocusedTestId(target.id);
+      const targetRes = results?.find((r) => r.id === target.id);
+      if (targetRes) onInspectFailure?.(target, targetRes);
+    } else if (key === 'c' && currentTest && !isInteractiveTarget) {
+      event.preventDefault();
+      const curl = currentResult?.curl || generateCurlCommand(
+        currentTest.request?.method || 'POST',
+        currentTest.request?.path || '',
+        currentTest.request?.headers || {},
+        currentTest.request?.body ?? null
+      );
+      navigator.clipboard?.writeText?.(curl)?.then(() => {
+        onNotify?.(`Copied POSIX cURL for "${currentTest.name}"`);
+      }).catch(() => {
+        onNotify?.('Clipboard blocked — copy from the inspector cURL tab');
+      });
+    } else if (key === 'x' && currentTest && !running && !isInteractiveTarget) {
+      event.preventDefault();
+      onToggleSelect?.(currentTest.id);
+    } else if (key === 'r' && currentTest && !running && !isInteractiveTarget) {
+      event.preventDefault();
+      onRunSingle?.(currentTest);
+    } else if (
+      event.key === 'Enter'
+      && currentTest
+      && !isInteractiveTarget
+      && event.target === cardRefs.current.get(currentTest.id)
+      && currentResult
+      && (currentResult.status === 'FAIL' || currentResult.status === 'ERROR')
+    ) {
+      event.preventDefault();
+      onInspectFailure?.(currentTest, currentResult);
+    }
   };
 
   return (
-    <div className="card">
+    <div ref={suiteRef} className="card" onKeyDown={handleSuiteKeyDown}>
       <div className="suite-header">
         <div className="suite-heading">
           <h3 className="suite-title">{testSuite.suiteName}</h3>
@@ -163,13 +255,34 @@ export default function TestSuitePanel({
       )}
 
       {summary && (
-        <div className="suite-stats">
-          <span className="suite-stat suite-stat-neutral">{summary.total} tests</span>
-          <span className="suite-stat suite-stat-pass">{summary.passed} passed</span>
-          {summary.failed > 0 && <span className="suite-stat suite-stat-fail">{summary.failed} failed</span>}
-          {summary.errors > 0 && <span className="suite-stat suite-stat-warn">{summary.errors} could not run</span>}
-          {summary.needsReview > 0 && <span className="suite-stat suite-stat-warn">{summary.needsReview} need review</span>}
-        </div>
+        <>
+          <div className="suite-stats">
+            <span className="suite-stat suite-stat-neutral tabular-nums">{summary.total} tests</span>
+            <span className="suite-stat suite-stat-pass tabular-nums">{summary.passed} passed</span>
+            {summary.failed > 0 && <span className="suite-stat suite-stat-fail tabular-nums">{summary.failed} failed</span>}
+            {summary.errors > 0 && <span className="suite-stat suite-stat-warn tabular-nums">{summary.errors} could not run</span>}
+            {summary.needsReview > 0 && <span className="suite-stat suite-stat-warn tabular-nums">{summary.needsReview} need review</span>}
+          </div>
+          {summary.total > 0 && (
+            <div className="verdict-bar" aria-hidden="true">
+              {summary.passed > 0 && (
+                <span className="verdict-bar-pass" style={{ flexGrow: summary.passed }} />
+              )}
+              {summary.failed > 0 && (
+                <span className="verdict-bar-fail" style={{ flexGrow: summary.failed }} />
+              )}
+              {(summary.errors + summary.needsReview) > 0 && (
+                <span className="verdict-bar-warn" style={{ flexGrow: summary.errors + summary.needsReview }} />
+              )}
+              {Math.max(0, summary.total - summary.passed - summary.failed - summary.errors - summary.needsReview) > 0 && (
+                <span
+                  className="verdict-bar-neutral"
+                  style={{ flexGrow: Math.max(0, summary.total - summary.passed - summary.failed - summary.errors - summary.needsReview) }}
+                />
+              )}
+            </div>
+          )}
+        </>
       )}
 
       <div className="visually-hidden" role="status" aria-live="polite">
@@ -189,16 +302,6 @@ export default function TestSuitePanel({
           <button type="button" onClick={onDeselectAll} disabled={running} className="btn btn-secondary btn-sm" title="Deselect all tests">
             <Square size={13} aria-hidden="true" />
             <span>None</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleConfirmVisible}
-            disabled={running || visibleReviewTests.length === 0}
-            className="btn btn-secondary btn-sm"
-            title="Confirm the expected behavior for every visible test that needs review"
-          >
-            <CheckCircle2 size={13} aria-hidden="true" />
-            <span>Confirm visible</span>
           </button>
           <button type="button" onClick={() => setExpandAll(value => !value)} className="btn btn-secondary btn-sm">
             <span>{expandAll ? 'Collapse details' : 'Expand details'}</span>
@@ -229,6 +332,28 @@ export default function TestSuitePanel({
         </button>
       </div>
 
+      {/* Bulk review strip: hosts the single Confirm visible button */}
+      {(totalReviewTests > 0 || visibleReviewTests.length > 0) && (
+        <div className="review-strip" role="region" aria-label="Review queue actions">
+          <span className="review-strip-text tabular-nums">
+            <AlertTriangle size={14} className="inline-icon-warn" aria-hidden="true" />
+            <span>
+              {totalReviewTests} {totalReviewTests === 1 ? 'test awaits' : 'tests await'} review &mdash; confirm expected behavior before running.
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={handleConfirmVisible}
+            disabled={running || visibleReviewTests.length === 0}
+            className="btn btn-secondary btn-sm"
+            title="Confirm the expected behavior for every visible test that needs review"
+          >
+            <CheckCircle2 size={13} aria-hidden="true" />
+            <span>Confirm visible</span>
+          </button>
+        </div>
+      )}
+
       <div className="suite-filters">
         {STATUS_PILLS.map(([value, label]) => (
           <button
@@ -238,7 +363,8 @@ export default function TestSuitePanel({
             aria-pressed={statusFilter === value}
             className={`filter-chip ${statusFilter === value ? 'filter-chip-active' : ''}`}
           >
-            {label}
+            <span>{label}</span>
+            <span className="filter-chip-count tabular-nums">{statusCounts[value]}</span>
           </button>
         ))}
 
@@ -290,18 +416,30 @@ export default function TestSuitePanel({
                 </span>
               </button>
               {expanded && groupTests.map(test => (
-                <TestCaseCard
+                <div
                   key={test.id}
-                  test={test}
-                  result={results?.find(result => result.id === test.id)}
-                  onToggleSelect={onToggleSelect}
-                  onUpdateTest={onUpdateTest}
-                  onRunSingle={onRunSingle}
-                  onInspectFailure={onInspectFailure}
-                  running={running}
-                  isRunning={running && test.selected !== false}
-                  forceExpand={expandAll}
-                />
+                  ref={(node) => {
+                    if (node) cardRefs.current.set(test.id, node);
+                    else cardRefs.current.delete(test.id);
+                  }}
+                  data-test-id={test.id}
+                  tabIndex={-1}
+                  className={focusedTestId === test.id ? 'test-card-focused' : undefined}
+                  onFocus={() => setFocusedTestId(test.id)}
+                  onClick={() => setFocusedTestId(test.id)}
+                >
+                  <TestCaseCard
+                    test={test}
+                    result={results?.find(result => result.id === test.id)}
+                    onToggleSelect={onToggleSelect}
+                    onUpdateTest={onUpdateTest}
+                    onRunSingle={onRunSingle}
+                    onInspectFailure={onInspectFailure}
+                    running={running}
+                    isRunning={running && test.selected !== false}
+                    forceExpand={expandAll}
+                  />
+                </div>
               ))}
             </section>
           );

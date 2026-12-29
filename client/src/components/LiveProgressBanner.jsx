@@ -52,6 +52,10 @@ export default function LiveProgressBanner({ progress, onCancel, onDismiss }) {
   const endedAt = Number.isFinite(progress.completedAt) ? progress.completedAt : now;
   const elapsed = formatDuration(Math.max(0, endedAt - startedAt));
 
+  const liveAnnouncement = progress.mode === 'generation'
+    ? (isComplete ? `Generation complete: ${progress.totalSoFar || 0} tests.` : generationStageLabel(progress))
+    : `Running tests: ${Math.min(100, Number.isFinite(progress.total) && progress.total > 0 ? Math.round(((progress.completed || 0) / progress.total) * 100) : 0)} percent complete.`;
+
   if (progress.mode === 'generation') {
     const chunkLabel = progress.totalChunks
       ? `Chunk ${progress.chunkIndex || '—'}/${progress.totalChunks}`
@@ -62,13 +66,19 @@ export default function LiveProgressBanner({ progress, onCancel, onDismiss }) {
       : '';
     return (
       <div className="live-progress-banner" data-mode="generation">
+        <span className="visually-hidden" role="status" aria-live="polite">{liveAnnouncement}</span>
         <div className="live-progress-main">
           {!isComplete && <Loader2 size={16} className="spin-icon live-progress-icon" aria-hidden="true" />}
           <div className="live-progress-text">
             <span className="live-progress-title">{generationStageLabel(progress)}</span>
-            <span className="live-progress-detail">
+            <span className="live-progress-detail tabular-nums">
               {chunkLabel} · {testCount} tests · elapsed {elapsed}{deduped}
             </span>
+            {!isComplete && (
+              <div className="live-progress-track live-progress-track-indeterminate" aria-hidden="true">
+                <div className="live-progress-bar live-progress-bar-indeterminate" />
+              </div>
+            )}
           </div>
         </div>
         {isComplete ? (
@@ -120,7 +130,7 @@ export default function LiveProgressBanner({ progress, onCancel, onDismiss }) {
             aria-valuemax={100}
             aria-valuenow={percent}
           >
-            <div className="live-progress-bar" style={{ width: `${percent}%` }} />
+            <div className="live-progress-bar" style={{ transform: `scaleX(${percent / 100})` }} />
           </div>
         </div>
       </div>

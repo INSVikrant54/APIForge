@@ -5,6 +5,9 @@ import LabView from './components/LabView.jsx';
 import FailureDetailModal from './components/FailureDetailModal.jsx';
 import RegressionExportModal from './components/RegressionExportModal.jsx';
 import ApiKeyModal from './components/ApiKeyModal.jsx';
+import CommandPaletteModal from './components/CommandPaletteModal.jsx';
+import ShortcutsModal from './components/ShortcutsModal.jsx';
+import Toast from './components/Toast.jsx';
 import SecondaryViews from './components/SecondaryViews.jsx';
 import { PRESETS } from './utils/presets.js';
 import { createDefaultEnvironments, environmentSecrets } from './utils/environments.js';
@@ -19,6 +22,16 @@ import { useDemoMode } from './hooks/useDemoMode.js';
 export default function App() {
   const [currentTab, setCurrentTab] = useState('lab'); // 'lab' | 'history' | 'docs' | 'settings'
   const [health, setHealth] = useState(null);
+  const [healthNotice, setHealthNotice] = useState('hidden'); // 'hidden' | 'waking' | 'offline' | 'dismissed'
+  const [healthRetryToken, setHealthRetryToken] = useState(0);
+  const [pendingImport, setPendingImport] = useState(null);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [inspectorPoppedOut, setInspectorPoppedOut] = useState(false);
+  const [toastMessage, setToastMessage] = useState('');
+  const [isDesktopInspector, setIsDesktopInspector] = useState(() => (
+    typeof window !== 'undefined' && window.matchMedia('(min-width: 1100px)').matches
+  ));
   const [timeoutMs, setTimeoutMs] = useState(6000);
   const { theme, setTheme } = useTheme();
   const { aiSettings, apiKeyModalOpen, setApiKeyModalOpen, handleSaveAiSettings } = useAiSettings();
@@ -69,19 +82,174 @@ export default function App() {
     });
   };
 
-  useEffect(() => { fetchHealth().then(setHealth).catch(err => console.warn('Could not reach backend health route:', err.message)); }, []);
+  // Delayed (1200ms), bounded-retry (5s x 3), auto-dismiss health check notice.
+  useEffect(() => {
+    let cancelled = false;
+    let resolved = false;
+    let retries = 0;
+    let retryTimer = null;
+    const delayTimer = window.setTimeout(() => {
+      if (!cancelled && !resolved) {
+        setHealthNotice((prev) => (prev === 'dismissed' ? 'dismissed' : 'waking'));
+      }
+    }, 1200);
 
-  // Modal containment: keep keyboard focus inside the open dialog, lock page
-  // scroll, and return focus to the trigger when it closes.
-  const anyModalOpen = apiKeyModalOpen || Boolean(inspectingFailure) || (exportModalOpen && Boolean(testSuite));
+    const attempt = () => {
+      fetchHealth()
+        .then((data) => {
+          if (cancelled) return;
+          resolved = true;
+          window.clearTimeout(delayTimer);
+          setHealth(data);
+          setHealthNotice('hidden');
+        })
+        .catch((err) => {
+          console.warn('Could not reach backend health route:', err.message);
+          if (cancelled) return;
+          if (retries < 3) {
+            retries += 1;
+            retryTimer = window.setTimeout(attempt, 5000);
+          } else {
+            window.clearTimeout(delayTimer);
+            setHealthNotice((prev) => (prev === 'dismissed' ? 'dismissed' : 'offline'));
+          }
+        });
+    };
+
+    attempt();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(delayTimer);
+      if (retryTimer) window.clearTimeout(retryTimer);
+    };
+  }, [healthRetryToken]);
+
+  const handleLoadDemoPreset = async (targetMode) => {
+    setPendingImport(null);
+    const ok = await handleToggleDemoMode(targetMode);
+    if (ok) await handleLoadDemo();
+  };
+
+  const handleDropSpecFile = (dropped) => {
+    if (!dropped?.type) return;
+    setPendingImport(dropped);
+    if (dropped.type === 'openapi') handleOpenApiImport();
+    else if (dropped.type === 'postman') handleOpenPostmanImport();
+  };
+
+  const handleOpenApiClick = () => {
+    setPendingImport(null);
+    handleOpenApiImport();
+  };
+
+  const handleOpenPostmanClick = () => {
+    setPendingImport(null);
+    handleOpenPostmanImport();
+  };
+
+  const handleBackFromHeader = () => {
+    setPendingImport(null);
+    handleBackToStart();
+  };
+
+  const handleRetryHealth = () => {
+    setHealthNotice('waking');
+    setHealthRetryToken((n) => n + 1);
+  };
 
   useEffect(() => {
-    if (!anyModalOpen) return undefined;
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mq = window.matchMedia('(min-width: 1100px)');
+    const onChange = (e) => setIsDesktopInspector(e.matches);
+    setIsDesktopInspector(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
-    const previouslyFocused = document.activeElement;
-    const dialog = document.querySelector('[role="dialog"]');
+  const showFailureModal = Boolean(inspectingFailure && (!isDesktopInspector || inspectorPoppedOut));
+  const activeDialogKey = commandPaletteOpen
+    ? 'palette'
+    : shortcutsOpen
+      ? 'shortcuts'
+      : apiKeyModalOpen
+        ? 'settings'
+        : (exportModalOpen && Boolean(testSuite))
+          ? 'export'
+          : showFailureModal
+            ? 'failure'
+            : null;
+  const anyModalOpen = Boolean(activeDialogKey);
+  const returnFocusRef = useRef(null);
+
+  // Global keyboard shortcuts: Cmd/Ctrl+K (palette) and ? (shortcuts legend).
+  // Gated so dialogs never stack over an already-open modal.
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        if (!commandPaletteOpen && anyModalOpen) return;
+        event.preventDefault();
+        setCommandPaletteOpen((open) => !open);
+        return;
+      }
+      if (event.key === '?' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (anyModalOpen) return;
+        const tag = event.target?.tagName?.toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || tag === 'select' || event.target?.isContentEditable) return;
+        event.preventDefault();
+        setShortcutsOpen(true);
+        return;
+      }
+      if (
+        event.key === 'Escape'
+        && !anyModalOpen
+        && inspectingFailure
+        && isDesktopInspector
+        && !inspectorPoppedOut
+      ) {
+        setInspectingFailure(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [commandPaletteOpen, anyModalOpen, inspectingFailure, isDesktopInspector, inspectorPoppedOut, setInspectingFailure]);
+
+  const handleCloseInspector = () => {
+    setInspectingFailure(null);
+    setInspectorPoppedOut(false);
+  };
+
+  const handleInspectWithReset = (test, result) => {
+    setInspectorPoppedOut(false);
+    handleInspectFailure(test, result);
+  };
+
+  // Lock page scroll and preserve trigger focus across modal transitions.
+  useEffect(() => {
+    if (!anyModalOpen) return undefined;
+    returnFocusRef.current = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      const target = returnFocusRef.current;
+      returnFocusRef.current = null;
+      if (target && typeof target.focus === 'function') {
+        target.focus();
+      }
+    };
+  }, [anyModalOpen]);
+
+  // Re-arm Tab focus trap on whichever dialog is currently topmost.
+  useEffect(() => {
+    if (!activeDialogKey) return undefined;
+
+    const getDialog = () => {
+      const dialogs = document.querySelectorAll('[role="dialog"]');
+      return dialogs.length ? dialogs[dialogs.length - 1] : null;
+    };
     const getFocusable = () => Array.from(
-      dialog?.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') || []
+      getDialog()?.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') || []
     ).filter(element => element.offsetParent !== null);
 
     const firstFocusable = getFocusable()[0];
@@ -103,19 +271,30 @@ export default function App() {
     };
 
     document.addEventListener('keydown', handleKeyDown);
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
-        previouslyFocused.focus();
-      }
-    };
-  }, [anyModalOpen]);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [activeDialogKey]);
 
   const activeModel = aiSettings?.model || health?.model || 'gemini-3.5-flash-lite';
+  const showDockedInspector = Boolean(currentTab === 'lab' && inspectingFailure && isDesktopInspector && !inspectorPoppedOut);
+  const selectedCount = testSuite?.tests?.filter((t) => t.selected !== false).length || 0;
+  const commands = [
+    { id: 'run-demo', group: 'Execution', label: 'Run the demo', run: () => { setCurrentTab('lab'); handleLoadDemo(); } },
+    { id: 'run-tests', group: 'Execution', label: `Run ${selectedCount} tests`, hidden: !testSuite || selectedCount === 0, run: () => handleRunSelected() },
+    { id: 'cancel-run', group: 'Execution', label: 'Cancel active run', hidden: !progress, run: () => handleCancelProgress() },
+    { id: 'nav-lab', group: 'Navigation', label: 'Go to Workspace', run: () => setCurrentTab('lab') },
+    { id: 'nav-history', group: 'Navigation', label: 'Go to Recent runs', run: () => setCurrentTab('history') },
+    { id: 'nav-docs', group: 'Navigation', label: 'Go to How it works', run: () => setCurrentTab('docs') },
+    { id: 'nav-settings', group: 'Navigation', label: 'Go to Settings', run: () => setCurrentTab('settings') },
+    { id: 'import-openapi', group: 'Import & Export', label: 'Import OpenAPI', run: () => { setCurrentTab('lab'); handleOpenApiClick(); } },
+    { id: 'import-postman', group: 'Import & Export', label: 'Import Postman', run: () => { setCurrentTab('lab'); handleOpenPostmanClick(); } },
+    { id: 'export', group: 'Import & Export', label: 'Export Jest / Pytest / Postman v2.1', hidden: !testSuite || !summary, run: () => setExportModalOpen(true) },
+    { id: 'env-dev', group: 'Environments', label: 'Switch environment: development', run: () => setConfig((prev) => ({ ...prev, environment: 'development' })) },
+    { id: 'env-staging', group: 'Environments', label: 'Switch environment: staging', run: () => setConfig((prev) => ({ ...prev, environment: 'staging' })) },
+    { id: 'env-prod', group: 'Environments', label: 'Switch environment: production', run: () => setConfig((prev) => ({ ...prev, environment: 'production' })) },
+    { id: 'toggle-demo', group: 'Modes', label: demoMode?.mode === 'vulnerable' ? 'Use safe demo' : 'Use vulnerable demo', run: () => handleToggleDemoMode(demoMode?.mode === 'vulnerable' ? 'safe' : 'vulnerable') },
+    { id: 'toggle-theme', group: 'Modes', label: theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', run: () => setTheme(theme === 'dark' ? 'light' : 'dark') },
+    { id: 'open-shortcuts', group: 'Help', label: 'Show keyboard shortcuts', shortcut: '?', run: () => setShortcutsOpen(true) }
+  ];
 
   return (
     <div className="app-container">
@@ -127,6 +306,8 @@ export default function App() {
         onSelectTab={setCurrentTab}
         recentRunsCount={recentRuns.length}
         activeModel={activeModel}
+        compact={showDockedInspector}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
       />
 
       {/* Main App Area */}
@@ -145,8 +326,10 @@ export default function App() {
           theme={theme}
           onChangeTheme={setTheme}
           showBack={currentTab === 'lab' && (Boolean(testSuite) || customRequestStarted || openApiImportOpen || postmanImportOpen || Boolean(batch))}
-          onBack={handleBackToStart}
+          onBack={handleBackFromHeader}
           targetPath={redactText(config.path || '', environmentSecrets(config))}
+          environmentName={config.environment || 'development'}
+          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
         />
 
         {banner && (
@@ -180,14 +363,14 @@ export default function App() {
               setPostmanImportOpen={setPostmanImportOpen}
               setExportModalOpen={setExportModalOpen}
               handleOpenBatchEntry={handleOpenBatchEntry}
-              handleBackToStart={handleBackToStart}
+              handleBackToStart={handleBackFromHeader}
               handleChooseOpenApiEndpoint={handleChooseOpenApiEndpoint}
               handleChooseOpenApiEndpoints={handleChooseOpenApiEndpoints}
               handleChoosePostmanRequest={handleChoosePostmanRequest}
-              handleLoadDemo={handleLoadDemo}
+              handleLoadDemo={() => { setPendingImport(null); return handleLoadDemo(); }}
               handleGeneratePlan={handleGeneratePlan}
-              handleOpenApiImport={handleOpenApiImport}
-              handleOpenPostmanImport={handleOpenPostmanImport}
+              handleOpenApiImport={handleOpenApiClick}
+              handleOpenPostmanImport={handleOpenPostmanClick}
               handleToggleSelect={handleToggleSelect}
               handleSelectAll={handleSelectAll}
               handleDeselectAll={handleDeselectAll}
@@ -195,7 +378,7 @@ export default function App() {
               handleConfirmTests={handleConfirmTests}
               handleRunSelected={handleRunSelected}
               handleRunSingle={handleRunSingle}
-              handleInspectFailure={handleInspectFailure}
+              handleInspectFailure={handleInspectWithReset}
               depth={depth}
               setDepth={setDepth}
               concurrency={concurrency}
@@ -205,6 +388,24 @@ export default function App() {
               progress={progress}
               handleCancelProgress={handleCancelProgress}
               handleDismissProgress={handleDismissProgress}
+              demoMode={demoMode}
+              onLoadDemoPreset={handleLoadDemoPreset}
+              recentRuns={recentRuns}
+              onResumeRun={handleLoadRecentRun}
+              pendingImport={pendingImport}
+              onDropSpecFile={handleDropSpecFile}
+              healthNotice={healthNotice}
+              onRetryHealth={handleRetryHealth}
+              onDismissHealth={() => setHealthNotice('dismissed')}
+              inspectingFailure={inspectingFailure}
+              isDesktopInspector={isDesktopInspector}
+              inspectorPoppedOut={inspectorPoppedOut}
+              onCloseInspector={handleCloseInspector}
+              onPopOutInspector={() => setInspectorPoppedOut(true)}
+              onExplainFailure={handleExplainFailure}
+              explainingFailure={explainingFailure}
+              failureExplanation={failureExplanation}
+              onNotify={setToastMessage}
             />
           )}
 
@@ -235,21 +436,38 @@ export default function App() {
         onSaveSettings={handleSaveAiSettings}
       />
 
-      {/* Failure Breakdown & AI Remediation Modal */}
-      {inspectingFailure && (
+      {/* Failure Breakdown & AI Remediation Modal (mobile / <1100px / pop-out) */}
+      {showFailureModal && (
         <FailureDetailModal
           test={inspectingFailure.test}
           result={inspectingFailure.result}
           businessRules={config.businessRules}
           activeModel={activeModel}
-          onClose={() => setInspectingFailure(null)}
+          onClose={handleCloseInspector}
           onExplainFailure={handleExplainFailure}
           explaining={explainingFailure}
           explanation={failureExplanation}
           onRunSingle={handleRunSingle}
           runningTests={runningTests}
+          onNotify={setToastMessage}
         />
       )}
+
+      {/* Command Palette (Cmd/Ctrl+K) */}
+      <CommandPaletteModal
+        isOpen={commandPaletteOpen}
+        onClose={() => setCommandPaletteOpen(false)}
+        commands={commands}
+      />
+
+      {/* Keyboard Shortcuts Legend (?) */}
+      <ShortcutsModal
+        isOpen={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
+      />
+
+      {/* Accessible Toast Confirmation (4.5s, pause on hover/focus, Dismiss) */}
+      <Toast message={toastMessage} onDismiss={() => setToastMessage('')} />
 
       {/* Regression Test Export Modal */}
       {exportModalOpen && testSuite && (

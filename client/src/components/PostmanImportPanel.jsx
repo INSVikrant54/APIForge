@@ -1,16 +1,28 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, FileUp, LoaderCircle } from 'lucide-react';
 import { parsePostmanCollection, MAX_POSTMAN_ITEMS } from '../../../server/utils/postmanParser.js';
 
 const MAX_COLLECTION_BYTES = 1024 * 1024;
 
-export default function PostmanImportPanel({ onChooseRequest }) {
-  const [source, setSource] = useState('');
-  const [fileName, setFileName] = useState('');
+export default function PostmanImportPanel({
+  onChooseRequest,
+  initialSource = '',
+  initialFileName = ''
+}) {
+  const [source, setSource] = useState(initialSource);
+  const [fileName, setFileName] = useState(initialFileName);
   const [requests, setRequests] = useState([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    if (!initialSource) return;
+    setSource(initialSource);
+    setFileName(initialFileName || '');
+    setRequests([]);
+    setError('');
+  }, [initialSource, initialFileName]);
 
   const handleFile = async (event) => {
     const file = event.target.files?.[0];

@@ -200,7 +200,7 @@ test('persists selected depth across reload and shows assertion diff in failure 
   await page.getByRole('button', { name: /Run 1 test/ }).click();
   await page.getByRole('button', { name: /Inspect failure: Rejects zero quantity/ }).click();
 
-  const diffRegion = page.getByRole('dialog').getByLabel('Assertion expected versus actual diff');
+  const diffRegion = page.getByRole('region', { name: 'Failure inspector' }).getByLabel('Assertion expected versus actual diff');
   await expect(diffRegion).toBeVisible();
   await expect(diffRegion.getByText('HTTP status check')).toBeVisible();
   await expect(diffRegion.getByText('400')).toBeVisible();

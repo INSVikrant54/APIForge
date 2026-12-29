@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeft, Moon, Settings, Sun } from 'lucide-react';
+import { ArrowLeft, Command, Moon, Settings, Sun } from 'lucide-react';
 
 export default function Header({
   health,
@@ -15,9 +15,14 @@ export default function Header({
   onChangeTheme,
   showBack = false,
   onBack,
-  targetPath = ''
+  targetPath = '',
+  environmentName = 'development',
+  onOpenCommandPalette
 }) {
+  const isMac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform || navigator.userAgent || '');
   const isVulnerable = demoMode?.mode === 'vulnerable';
+  const isDemoContext = !customRequestActive && !importActive && targetPath.startsWith('/api/demo/');
+  const envPillLabel = isDemoContext ? 'Demo' : `Env: ${environmentName || 'development'}`;
   const contextLabel = importActive
     ? 'Importing API specification'
     : customRequestActive
@@ -30,13 +35,18 @@ export default function Header({
     <header className="top-header">
       <div className="header-context">
         {showBack && (
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onBack}>
+          <button type="button" className="btn btn-secondary btn-sm header-back-btn" onClick={onBack}>
             <ArrowLeft size={14} aria-hidden="true" />
             <span>Back to start</span>
           </button>
         )}
         <div>
-          <h2 className="header-title">Test workspace</h2>
+          <div className="header-title-row">
+            <h2 className="header-title">Test workspace</h2>
+            <span className="header-env-pill" title={isDemoContext ? 'Built-in offline Order API sandbox' : `Active environment: ${environmentName || 'development'}`}>
+              {envPillLabel}
+            </span>
+          </div>
           <p className="header-subtitle" title={targetPath ? `${contextLabel} · ${targetPath}` : contextLabel}>
             {targetPath ? `${contextLabel} · ${targetPath}` : contextLabel}
           </p>
@@ -80,6 +90,18 @@ export default function Header({
             disabled={loading}
           >
             {isVulnerable ? 'Use safe demo' : 'Use vulnerable demo'}
+          </button>
+        )}
+        {onOpenCommandPalette && (
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            className="btn btn-secondary btn-sm header-cmd-btn"
+            aria-label="Open command palette"
+            title={`Command palette (${isMac ? 'Cmd+K' : 'Ctrl+K'})`}
+          >
+            <Command size={13} aria-hidden="true" />
+            <span className="header-cmd-label">{isMac ? '⌘K' : 'Ctrl+K'}</span>
           </button>
         )}
         <button

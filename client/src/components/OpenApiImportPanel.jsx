@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, FileUp, LoaderCircle } from 'lucide-react';
 import { parseOpenApiSpecApi } from '../services/api.js';
 import { MAX_BATCH_ENDPOINTS } from '../utils/batchRunner.js';
@@ -11,14 +11,28 @@ function formatOperation(operation) {
   return { method, summary };
 }
 
-export default function OpenApiImportPanel({ onChooseEndpoint, onChooseEndpoints }) {
-  const [source, setSource] = useState('');
-  const [fileName, setFileName] = useState('');
+export default function OpenApiImportPanel({
+  onChooseEndpoint,
+  onChooseEndpoints,
+  initialSource = '',
+  initialFileName = ''
+}) {
+  const [source, setSource] = useState(initialSource);
+  const [fileName, setFileName] = useState(initialFileName);
   const [endpoints, setEndpoints] = useState([]);
   const [selected, setSelected] = useState([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    if (!initialSource) return;
+    setSource(initialSource);
+    setFileName(initialFileName || '');
+    setEndpoints([]);
+    setSelected([]);
+    setError('');
+  }, [initialSource, initialFileName]);
 
   const handleFile = async (event) => {
     const file = event.target.files?.[0];

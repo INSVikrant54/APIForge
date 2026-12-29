@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { Sparkles, Code, AlertCircle, Wand2, Check } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Sparkles, Code, AlertCircle, Wand2, Check, Shield } from 'lucide-react';
 import { currentEnvironment, createDefaultEnvironments } from '../utils/environments.js';
 import {
   getSecretValues,
@@ -7,6 +7,7 @@ import {
   redactText,
   substituteString
 } from '../../../server/utils/environmentResolver.js';
+import { isSensitiveHeader } from '../../../server/utils/redactHeaders.js';
 
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
@@ -58,11 +59,21 @@ function handleRadioGroupKeyDown(event, values, currentValue, onSelect, groupRef
   buttons?.[nextIndex]?.focus();
 }
 
+const REQUEST_TABS = ['rules', 'body', 'headers', 'response'];
+
+function hasPopulatedBody(body) {
+  if (!body) return false;
+  if (typeof body === 'string') return body.trim().length > 0;
+  if (typeof body === 'object') return Object.keys(body).length > 0;
+  return false;
+}
+
 export default function ConfigPanel({
   config,
   onChangeConfig,
   onGeneratePlan,
   loading,
+  running = false,
   error,
   activeModel = 'gemini-3.5-flash-lite',
   depth = 'auto',
@@ -72,7 +83,11 @@ export default function ConfigPanel({
   delayMs = 0,
   onDelayChange
 }) {
-  const [activeTab, setActiveTab] = useState('body'); // 'body' | 'headers' | 'response'
+  // Locked rule: default to Body when an import has a body, else Rules.
+  const computeDefaultTab = (cfg) => (
+    cfg?.importMetadata && hasPopulatedBody(cfg?.body) ? 'body' : 'rules'
+  );
+  const [activeTab, setActiveTab] = useState(() => computeDefaultTab(config));
   const [formatErrors, setFormatErrors] = useState({
     body: null,
     headers: null,
@@ -81,7 +96,17 @@ export default function ConfigPanel({
   const [beautified, setBeautified] = useState(false);
   const methodGroupRef = useRef(null);
   const depthGroupRef = useRef(null);
+  const tabListRef = useRef(null);
+  const lastImportKeyRef = useRef(config?.importMetadata ? `${config.method}:${config.path}` : null);
   const isMac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform || navigator.userAgent || '');
+
+  useEffect(() => {
+    const nextImportKey = config?.importMetadata ? `${config.method}:${config.path}` : null;
+    if (nextImportKey && nextImportKey !== lastImportKeyRef.current) {
+      setActiveTab(hasPopulatedBody(config?.body) ? 'body' : 'rules');
+    }
+    lastImportKeyRef.current = nextImportKey;
+  }, [config?.importMetadata, config?.method, config?.path, config?.body]);
 
   const environments = config.environments || createDefaultEnvironments();
   const environment = currentEnvironment(config);
@@ -155,6 +180,7 @@ export default function ConfigPanel({
   };
 
   const handleMethodChange = (method) => {
+    if (loading || running) return;
     updateEndpointConfig({
       method,
       expectedStatus: method === 'POST' ? 201 : 200
@@ -166,7 +192,7 @@ export default function ConfigPanel({
 
   const handleFormKeyDown = (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-      if (!loading && config.path && !hasAnyFormatError) {
+      if (!loading && !running && config.path && !hasAnyFormatError) {
         e.preventDefault();
         onGeneratePlan();
       }
@@ -265,6 +291,31 @@ export default function ConfigPanel({
     ? JSON.stringify(config.sampleResponse, null, 2)
     : (config.sampleResponse || '');
 
+  const headersObject = config.headers && typeof config.headers === 'object' && !Array.isArray(config.headers)
+    ? config.headers
+    : {};
+  const headerEntriesCount = Object.keys(headersObject).length;
+  const redactedHeaderKeys = Object.keys(headersObject).filter((key) => isSensitiveHeader(key));
+  const postmanNoScriptsNotice = typeof config.businessRules === 'string' && /scripts were not executed/i.test(config.businessRules);
+  const rulesLineCount = typeof config.businessRules === 'string' && config.businessRules.trim()
+    ? config.businessRules.split(/\r?\n/).filter((line) => line.trim()).length
+    : 0;
+  const isLocked = loading || running;
+
+  const handleTabKeyDown = (event) => {
+    const idx = REQUEST_TABS.indexOf(activeTab);
+    let next = -1;
+    if (event.key === 'ArrowRight') next = (idx + 1) % REQUEST_TABS.length;
+    else if (event.key === 'ArrowLeft') next = (idx - 1 + REQUEST_TABS.length) % REQUEST_TABS.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = REQUEST_TABS.length - 1;
+    if (next === -1) return;
+    event.preventDefault();
+    const targetTab = REQUEST_TABS[next];
+    setActiveTab(targetTab);
+    tabListRef.current?.querySelectorAll('[role="tab"]')?.[next]?.focus();
+  };
+
   const methodTabIndex = (m, index) => (
     config.method === m ? 0 : (!METHODS.includes(config.method) && index === 0 ? 0 : -1)
   );
@@ -289,8 +340,14 @@ export default function ConfigPanel({
         </div>
       )}
 
-      {/* HTTP Method & Endpoint */}
-      <div className="form-group">
+      {running && (
+        <div className="config-locked-note" role="status">
+          Locked while tests run &mdash; cancel the run to edit request inputs.
+        </div>
+      )}
+
+      {/* HTTP Method & Endpoint (compact sticky unified bar on desktop) */}
+      <div className="form-group config-sticky-head">
         <label className="form-label">Endpoint</label>
         <div className="endpoint-row">
           <div
@@ -298,7 +355,10 @@ export default function ConfigPanel({
             role="radiogroup"
             aria-label="HTTP Method"
             className="method-radiogroup"
-            onKeyDown={(e) => handleRadioGroupKeyDown(e, METHODS, config.method, handleMethodChange, methodGroupRef)}
+            onKeyDown={(e) => {
+              if (isLocked) return;
+              handleRadioGroupKeyDown(e, METHODS, config.method, handleMethodChange, methodGroupRef);
+            }}
           >
             {METHODS.map((m, index) => {
               const isSelected = config.method === m;
@@ -309,6 +369,7 @@ export default function ConfigPanel({
                   role="radio"
                   aria-checked={isSelected}
                   tabIndex={methodTabIndex(m, index)}
+                  disabled={isLocked}
                   onClick={() => handleMethodChange(m)}
                   className={`method-pill method-radio-option method-${m.toLowerCase()}`}
                 >
@@ -321,6 +382,7 @@ export default function ConfigPanel({
           <input
             type="text"
             className="form-input endpoint-input"
+            disabled={isLocked}
             value={config.path}
             onChange={(e) => updateEndpointConfig({ path: e.target.value })}
             onKeyDown={handleFormKeyDown}
@@ -335,6 +397,7 @@ export default function ConfigPanel({
               id="expected-status"
               type="number"
               className="form-input status-input"
+              disabled={isLocked}
               value={config.expectedStatus ?? ''}
               onChange={(e) => updateEndpointConfig({ expectedStatus: e.target.value === '' ? '' : Number(e.target.value) })}
               onKeyDown={handleFormKeyDown}
@@ -344,6 +407,9 @@ export default function ConfigPanel({
             />
           </div>
         </div>
+      </div>
+
+      <div className="form-group">
         <p id="endpoint-guard-hint" className="endpoint-hint">
           Success is the status code that counts as a passing response (usually 200 or 201). Relative{' '}
           <code>/api/demo/...</code> paths run in this app&apos;s sandbox; absolute local, private and cloud-metadata URLs are
@@ -361,6 +427,11 @@ export default function ConfigPanel({
               : 'Review the imported server URL before running tests.'}
           </p>
         )}
+        {postmanNoScriptsNotice && activeTab !== 'rules' && (
+          <p className="import-contract-strip" role="note">
+            Postman collection imported as data only &mdash; scripts were not executed.
+          </p>
+        )}
       </div>
 
       {/* Named environment and its variables */}
@@ -369,6 +440,7 @@ export default function ConfigPanel({
         <select
           id="environment-select"
           className="form-input"
+          disabled={isLocked}
           value={config.environment || environment.name}
           aria-describedby="environment-hint"
           onChange={(e) => onChangeConfig({ ...config, environment: e.target.value })}
@@ -399,6 +471,7 @@ export default function ConfigPanel({
                   <input
                     type="text"
                     className="form-input env-var-name"
+                    disabled={isLocked}
                     value={name}
                     aria-label={`Variable ${name} name`}
                     onChange={(e) => renameVariable(name, e.target.value)}
@@ -406,6 +479,7 @@ export default function ConfigPanel({
                   <input
                     type={record.secret ? 'password' : 'text'}
                     className="form-input env-var-value"
+                    disabled={isLocked}
                     value={record.value ?? ''}
                     placeholder={record.secret ? 'Not saved' : ''}
                     autoComplete="off"
@@ -415,6 +489,7 @@ export default function ConfigPanel({
                   <label className="checkbox-label">
                     <input
                       type="checkbox"
+                      disabled={isLocked}
                       checked={Boolean(record.secret)}
                       aria-label={`Mark ${name} as secret`}
                       onChange={(e) => setVariable(name, { secret: e.target.checked })}
@@ -424,6 +499,7 @@ export default function ConfigPanel({
                   <button
                     type="button"
                     className="btn btn-secondary env-var-remove"
+                    disabled={isLocked}
                     aria-label={`Remove variable ${name}`}
                     onClick={() => removeVariable(name)}
                   >
@@ -432,30 +508,46 @@ export default function ConfigPanel({
                 </div>
               );
             })}
-            <button type="button" className="btn btn-secondary env-var-add" onClick={addVariable}>
+            <button type="button" className="btn btn-secondary env-var-add" disabled={isLocked} onClick={addVariable}>
               Add variable
             </button>
           </div>
         </details>
       </div>
 
-      {/* Tabs: Request Body | Headers | Sample Response */}
+      {/* Tabs: Rules | Body | Headers | Expected (inactive panels stay mounted with hidden) */}
       <div className="request-tabs-bar">
         <div
+          ref={tabListRef}
           role="tablist"
           aria-label="Request specification tabs"
           className="request-tablist"
+          onKeyDown={handleTabKeyDown}
         >
+          <button
+            type="button"
+            role="tab"
+            id="tab-rules"
+            aria-selected={activeTab === 'rules'}
+            aria-controls="panel-rules"
+            tabIndex={activeTab === 'rules' ? 0 : -1}
+            onClick={() => setActiveTab('rules')}
+            className="request-tab"
+          >
+            <span>Rules</span>
+            {rulesLineCount > 0 && <span className="tab-count tabular-nums">{rulesLineCount}</span>}
+          </button>
           <button
             type="button"
             role="tab"
             id="tab-body"
             aria-selected={activeTab === 'body'}
             aria-controls="panel-body"
+            tabIndex={activeTab === 'body' ? 0 : -1}
             onClick={() => setActiveTab('body')}
             className="request-tab"
           >
-            <span>Request Body (JSON)</span>
+            <span>Body</span>
             {formatErrors.body ? (
               <span className="tab-dot tab-dot-error" title="Syntax error in Request Body" />
             ) : Boolean(bodyString && bodyString.trim()) ? (
@@ -468,15 +560,13 @@ export default function ConfigPanel({
             id="tab-headers"
             aria-selected={activeTab === 'headers'}
             aria-controls="panel-headers"
+            tabIndex={activeTab === 'headers' ? 0 : -1}
             onClick={() => setActiveTab('headers')}
             className="request-tab"
           >
             <span>Headers</span>
-            {formatErrors.headers ? (
-              <span className="tab-dot tab-dot-error" title="Syntax error in Headers" />
-            ) : Boolean(headersString && headersString.trim()) ? (
-              <span className="tab-dot tab-dot-filled" title="Has content" />
-            ) : null}
+            {headerEntriesCount > 0 && <span className="tab-count tabular-nums">{headerEntriesCount}</span>}
+            {formatErrors.headers && <span className="tab-dot tab-dot-error" title="Syntax error in Headers" />}
           </button>
           <button
             type="button"
@@ -484,10 +574,11 @@ export default function ConfigPanel({
             id="tab-response"
             aria-selected={activeTab === 'response'}
             aria-controls="panel-response"
+            tabIndex={activeTab === 'response' ? 0 : -1}
             onClick={() => setActiveTab('response')}
             className="request-tab"
           >
-            <span>Sample Response</span>
+            <span>Expected</span>
             {formatErrors.response ? (
               <span className="tab-dot tab-dot-error" title="Syntax error in Sample Response" />
             ) : Boolean(responseString && responseString.trim()) ? (
@@ -496,124 +587,145 @@ export default function ConfigPanel({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={formatJson}
-          className="btn btn-secondary beautify-btn"
-          title={`Prettify ${activeTab === 'body' ? 'Request Body' : activeTab === 'headers' ? 'Headers' : 'Sample Response'} with 2-space indentation`}
-        >
-          {beautified ? (
-            <>
-              <Check size={13} className="inline-icon-pass" aria-hidden="true" />
-              <span className="beautify-label-done">Formatted</span>
-            </>
-          ) : (
-            <>
-              <Wand2 size={13} aria-hidden="true" />
-              <span>Beautify JSON</span>
-            </>
-          )}
-        </button>
+        {activeTab !== 'rules' && (
+          <button
+            type="button"
+            onClick={formatJson}
+            disabled={isLocked}
+            className="btn btn-secondary beautify-btn"
+            title={`Prettify ${activeTab === 'body' ? 'Request Body' : activeTab === 'headers' ? 'Headers' : 'Sample Response'} with 2-space indentation`}
+          >
+            {beautified ? (
+              <>
+                <Check size={13} className="inline-icon-pass" aria-hidden="true" />
+                <span className="beautify-label-done">Formatted</span>
+              </>
+            ) : (
+              <>
+                <Wand2 size={13} aria-hidden="true" />
+                <span>Beautify JSON</span>
+              </>
+            )}
+          </button>
+        )}
       </div>
 
-      {/* Tab Contents */}
-      {activeTab === 'body' && (
-        <div
-          role="tabpanel"
-          id="panel-body"
-          aria-labelledby="tab-body"
-          className="form-group"
-        >
-          <textarea
-            className="form-textarea"
-            rows={5}
-            value={bodyString}
-            onChange={(e) => handleBodyChange(e.target.value)}
-            onKeyDown={handleFormKeyDown}
-            placeholder='{\n  "productId": 101,\n  "quantity": 2,\n  "unitPrice": 500\n}'
-            aria-label="Request Body JSON payload"
-          />
-          {formatErrors.body && (
-            <div className="field-error" role="alert">
-              <AlertCircle size={13} aria-hidden="true" />
-              <span>{formatErrors.body}</span>
-            </div>
-          )}
-        </div>
-      )}
-
-      {activeTab === 'headers' && (
-        <div
-          role="tabpanel"
-          id="panel-headers"
-          aria-labelledby="tab-headers"
-          className="form-group"
-        >
-          <textarea
-            className="form-textarea"
-            rows={4}
-            value={headersString}
-            onChange={(e) => handleHeadersChange(e.target.value)}
-            onKeyDown={handleFormKeyDown}
-            placeholder='{\n  "Content-Type": "application/json"\n}'
-            aria-label="Request Headers JSON"
-          />
-          {formatErrors.headers && (
-            <div className="field-error" role="alert">
-              <AlertCircle size={13} aria-hidden="true" />
-              <span>{formatErrors.headers}</span>
-            </div>
-          )}
-        </div>
-      )}
-
-      {activeTab === 'response' && (
-        <div
-          role="tabpanel"
-          id="panel-response"
-          aria-labelledby="tab-response"
-          className="form-group"
-        >
-          <div className="response-hint-row">
-            <span className="response-hint-text">
-              Used by AI to synthesize contract schema assertions &amp; invariants
-            </span>
-          </div>
-          <textarea
-            className="form-textarea"
-            rows={4}
-            value={responseString}
-            onChange={(e) => handleResponseChange(e.target.value)}
-            onKeyDown={handleFormKeyDown}
-            placeholder='{\n  "success": true,\n  "order": { "totalPrice": 1000 }\n}'
-            aria-label="Sample Response JSON"
-          />
-          {formatErrors.response && (
-            <div className="field-error" role="alert">
-              <AlertCircle size={13} aria-hidden="true" />
-              <span>{formatErrors.response}</span>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Business Rules Input */}
-      <div className="form-group form-group-tight-top">
+      {/* Tab Contents (always mounted; inactive panels use hidden) */}
+      <div
+        role="tabpanel"
+        id="panel-rules"
+        aria-labelledby="tab-rules"
+        hidden={activeTab !== 'rules'}
+        className="form-group"
+      >
         <div className="form-label-row">
-          <label className="form-label form-label-strong">
+          <label className="form-label form-label-strong" htmlFor="business-rules-input">
             What should this API guarantee?
           </label>
           <span className="form-label-meta">Plain English business rules</span>
         </div>
         <textarea
+          id="business-rules-input"
           className="form-textarea form-textarea-prose"
-          rows={3}
+          rows={4}
+          readOnly={isLocked}
           value={config.businessRules}
           onChange={(e) => onChangeConfig({ ...config, businessRules: e.target.value })}
           onKeyDown={handleFormKeyDown}
           placeholder="e.g. Quantity must be greater than zero. Unit price cannot be negative. Total price must equal quantity * unit price. Invalid orders must be rejected with 400 Bad Request."
           aria-label="API Contract Business Rules"
         />
+      </div>
+
+      <div
+        role="tabpanel"
+        id="panel-body"
+        aria-labelledby="tab-body"
+        hidden={activeTab !== 'body'}
+        className="form-group"
+      >
+        <textarea
+          className={`form-textarea${formatErrors.body ? ' form-textarea-invalid' : ''}`}
+          rows={5}
+          readOnly={isLocked}
+          value={bodyString}
+          onChange={(e) => handleBodyChange(e.target.value)}
+          onKeyDown={handleFormKeyDown}
+          placeholder='{\n  "productId": 101,\n  "quantity": 2,\n  "unitPrice": 500\n}'
+          aria-label="Request Body JSON payload"
+        />
+        {formatErrors.body && (
+          <div className="field-error" role="alert">
+            <AlertCircle size={13} aria-hidden="true" />
+            <span>{formatErrors.body}</span>
+          </div>
+        )}
+      </div>
+
+      <div
+        role="tabpanel"
+        id="panel-headers"
+        aria-labelledby="tab-headers"
+        hidden={activeTab !== 'headers'}
+        className="form-group"
+      >
+        <textarea
+          className={`form-textarea${formatErrors.headers ? ' form-textarea-invalid' : ''}`}
+          rows={4}
+          readOnly={isLocked}
+          value={headersString}
+          onChange={(e) => handleHeadersChange(e.target.value)}
+          onKeyDown={handleFormKeyDown}
+          placeholder='{\n  "Content-Type": "application/json"\n}'
+          aria-label="Request Headers JSON"
+        />
+        {redactedHeaderKeys.length > 0 && (
+          <div className="redacted-header-badges" aria-label="Auto-redacted sensitive headers">
+            <Shield size={12} aria-hidden="true" />
+            <span>Auto-redacted in logs &amp; exports:</span>
+            {redactedHeaderKeys.map((key) => (
+              <span key={key} className="redacted-chip">
+                <code>{key}</code> Redacted
+              </span>
+            ))}
+          </div>
+        )}
+        {formatErrors.headers && (
+          <div className="field-error" role="alert">
+            <AlertCircle size={13} aria-hidden="true" />
+            <span>{formatErrors.headers}</span>
+          </div>
+        )}
+      </div>
+
+      <div
+        role="tabpanel"
+        id="panel-response"
+        aria-labelledby="tab-response"
+        hidden={activeTab !== 'response'}
+        className="form-group"
+      >
+        <div className="response-hint-row">
+          <span className="response-hint-text">
+            Used by AI to synthesize contract schema assertions &amp; invariants
+          </span>
+        </div>
+        <textarea
+          className={`form-textarea${formatErrors.response ? ' form-textarea-invalid' : ''}`}
+          rows={4}
+          readOnly={isLocked}
+          value={responseString}
+          onChange={(e) => handleResponseChange(e.target.value)}
+          onKeyDown={handleFormKeyDown}
+          placeholder='{\n  "success": true,\n  "order": { "totalPrice": 1000 }\n}'
+          aria-label="Sample Response JSON"
+        />
+        {formatErrors.response && (
+          <div className="field-error" role="alert">
+            <AlertCircle size={13} aria-hidden="true" />
+            <span>{formatErrors.response}</span>
+          </div>
+        )}
       </div>
 
       {/* Test depth selector */}
@@ -625,7 +737,7 @@ export default function ConfigPanel({
           role="radiogroup"
           aria-labelledby="test-depth-label"
           onKeyDown={(e) => {
-            if (!onDepthChange) return;
+            if (isLocked || !onDepthChange) return;
             handleRadioGroupKeyDown(e, depthValues, depth, onDepthChange, depthGroupRef);
           }}
         >
@@ -638,6 +750,7 @@ export default function ConfigPanel({
                 role="radio"
                 aria-checked={isSelected}
                 tabIndex={depthTabIndex(value, index)}
+                disabled={isLocked}
                 onClick={() => onDepthChange?.(value)}
                 className={`filter-chip ${isSelected ? 'filter-chip-active' : ''}`}
               >
@@ -663,6 +776,7 @@ export default function ConfigPanel({
               id="runner-concurrency"
               type="number"
               className="form-input"
+              disabled={isLocked}
               min={1}
               max={5}
               step={1}
@@ -680,6 +794,7 @@ export default function ConfigPanel({
               id="runner-delay"
               type="number"
               className="form-input"
+              disabled={isLocked}
               min={0}
               max={5000}
               step={100}
@@ -703,7 +818,7 @@ export default function ConfigPanel({
         <button
           type="button"
           onClick={onGeneratePlan}
-          disabled={loading || !config.path || hasAnyFormatError}
+          disabled={isLocked || !config.path || hasAnyFormatError}
           className="btn btn-primary config-cta-btn"
           title={hasAnyFormatError
             ? `Fix JSON formatting errors in: ${activeErrorTabs.map(t => t === 'body' ? 'Request Body' : t === 'headers' ? 'Headers' : 'Sample Response').join(', ')}`
