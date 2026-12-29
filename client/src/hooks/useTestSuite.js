@@ -502,7 +502,11 @@ export function useTestSuite({
       }
     } catch (err) {
       if (!(isAbortError(err) || controller.signal.aborted)) {
-        setBanner({ message: `Execution failed: ${err.message}. The backend runner did not respond — confirm the API server is up and retry.` });
+        setBanner({
+          message: err.isNetworkError
+            ? `Execution failed: ${err.message}`
+            : `Execution failed: ${err.message}. The backend runner did not respond — confirm the API server is up and retry.`
+        });
       }
     } finally {
       setRunningTests(false);
@@ -533,7 +537,11 @@ export function useTestSuite({
       });
       syncInspectorResult([singleResult], [test]);
     } catch (err) {
-      setBanner({ message: `Test execution failed: ${err.message}. Confirm the backend runner is running and try again.` });
+      setBanner({
+        message: err.isNetworkError
+          ? `Test execution failed: ${err.message}`
+          : `Test execution failed: ${err.message}. Confirm the backend runner is running and try again.`
+      });
     } finally {
       setRunningTests(false);
     }

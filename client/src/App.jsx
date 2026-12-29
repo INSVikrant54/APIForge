@@ -11,7 +11,7 @@ import Toast from './components/Toast.jsx';
 import SecondaryViews from './components/SecondaryViews.jsx';
 import { PRESETS } from './utils/presets.js';
 import { createDefaultEnvironments, environmentSecrets } from './utils/environments.js';
-import { fetchHealth } from './services/api.js';
+import { fetchHealth, NETWORK_STATUS_EVENT } from './services/api.js';
 import { redactText } from '../../server/utils/environmentResolver.js';
 import { useTheme } from './hooks/useTheme.js';
 import { useAiSettings } from './hooks/useAiSettings.js';
@@ -22,6 +22,8 @@ import { useDemoMode } from './hooks/useDemoMode.js';
 export default function App() {
   const [currentTab, setCurrentTab] = useState('lab'); // 'lab' | 'history' | 'docs' | 'settings'
   const [health, setHealth] = useState(null);
+  const [serverReachable, setServerReachable] = useState(true);
+  const serverReachableRef = useRef(true);
   const [healthNotice, setHealthNotice] = useState('hidden'); // 'hidden' | 'waking' | 'offline' | 'dismissed'
   const [healthRetryToken, setHealthRetryToken] = useState(0);
   const [pendingImport, setPendingImport] = useState(null);
@@ -101,6 +103,8 @@ export default function App() {
           resolved = true;
           window.clearTimeout(delayTimer);
           setHealth(data);
+          serverReachableRef.current = true;
+          setServerReachable(true);
           setHealthNotice('hidden');
         })
         .catch((err) => {
@@ -123,6 +127,24 @@ export default function App() {
       if (retryTimer) window.clearTimeout(retryTimer);
     };
   }, [healthRetryToken]);
+
+  // Keep header connection lamp truthful when later /api/* calls drop or recover.
+  useEffect(() => {
+    const onNetworkStatus = (event) => {
+      const online = Boolean(event?.detail?.online);
+      const wasOffline = !serverReachableRef.current;
+      serverReachableRef.current = online;
+      setServerReachable(online);
+      if (!online) {
+        setHealthNotice((prev) => (prev === 'dismissed' ? 'dismissed' : 'offline'));
+      } else if (wasOffline) {
+        setHealthNotice('hidden');
+        if (!health) setHealthRetryToken((n) => n + 1);
+      }
+    };
+    window.addEventListener(NETWORK_STATUS_EVENT, onNetworkStatus);
+    return () => window.removeEventListener(NETWORK_STATUS_EVENT, onNetworkStatus);
+  }, [health]);
 
   const handleLoadDemoPreset = async (targetMode) => {
     setPendingImport(null);
@@ -314,7 +336,7 @@ export default function App() {
       <div className="main-wrapper">
         {/* Top Header */}
         <Header
-          health={health}
+          health={health && serverReachable ? health : null}
           demoMode={demoMode}
           aiSettings={aiSettings}
           onOpenAiSettings={() => setApiKeyModalOpen(true)}
