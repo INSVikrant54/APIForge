@@ -22,6 +22,7 @@ import OpenApiImportPanel from './OpenApiImportPanel.jsx';
 import PostmanImportPanel from './PostmanImportPanel.jsx';
 import TestSuitePanel from './TestSuitePanel.jsx';
 import LiveProgressBanner from './LiveProgressBanner.jsx';
+import FailureInspectorBody from './FailureInspectorBody.jsx';
 import { PRESETS } from '../utils/presets.js';
 import { environmentSecrets } from '../utils/environments.js';
 import { redactText } from '../../../server/utils/environmentResolver.js';
@@ -100,12 +101,66 @@ export default function LabView({
   depth, setDepth, concurrency, setConcurrency, delayMs, setDelayMs,
   progress, handleCancelProgress, handleDismissProgress, handleConfirmTests,
   demoMode, onLoadDemoPreset, recentRuns = [], onResumeRun,
-  pendingImport, onDropSpecFile, healthNotice = 'hidden', onRetryHealth, onDismissHealth
+  pendingImport, onDropSpecFile, healthNotice = 'hidden', onRetryHealth, onDismissHealth,
+  inspectingFailure, isDesktopInspector = false, inspectorPoppedOut = false,
+  onCloseInspector, onPopOutInspector, onExplainFailure, explainingFailure, failureExplanation, onNotify
 }) {
   const [dragActive, setDragActive] = useState(false);
   const [dropError, setDropError] = useState('');
   const [switchingPreset, setSwitchingPreset] = useState(false);
+  const [mobilePane, setMobilePane] = useState('config');
+  const [inspectorWidth, setInspectorWidth] = useState(() => {
+    try {
+      const raw = localStorage.getItem('apiforge_inspector_width_v1');
+      if (raw !== null && raw !== '') {
+        const saved = Number(raw);
+        if (Number.isFinite(saved)) return Math.min(560, Math.max(340, saved));
+      }
+    } catch {}
+    return 420;
+  });
   const dragDepthRef = useRef(0);
+  const splitterStartRef = useRef(null);
+
+  const showDockedInspector = Boolean(inspectingFailure && isDesktopInspector && !inspectorPoppedOut);
+
+  const clampInspectorWidth = (w) => Math.min(560, Math.max(340, Math.round(w)));
+  const persistInspectorWidth = (w) => {
+    const next = clampInspectorWidth(w);
+    setInspectorWidth(next);
+    try { localStorage.setItem('apiforge_inspector_width_v1', String(next)); } catch {}
+  };
+
+  const handleSplitterKeyDown = (event) => {
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      persistInspectorWidth(inspectorWidth + 20);
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      persistInspectorWidth(inspectorWidth - 20);
+    }
+  };
+
+  const handleSplitterPointerDown = (event) => {
+    event.preventDefault();
+    splitterStartRef.current = { x: event.clientX, width: inspectorWidth };
+    const onMove = (moveEvt) => {
+      if (!splitterStartRef.current) return;
+      const delta = splitterStartRef.current.x - moveEvt.clientX;
+      setInspectorWidth(clampInspectorWidth(splitterStartRef.current.width + delta));
+    };
+    const onUp = (upEvt) => {
+      if (splitterStartRef.current) {
+        const delta = splitterStartRef.current.x - upEvt.clientX;
+        persistInspectorWidth(splitterStartRef.current.width + delta);
+      }
+      splitterStartRef.current = null;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
 
   const handleLoadPreset = async (targetMode) => {
     if (loadingPlan || switchingPreset || typeof onLoadDemoPreset !== 'function') return;
@@ -386,8 +441,29 @@ export default function LabView({
         </div>
       </div>
     ) : (
-      <>
-        <div className="panel-left">
+      <div className={`workspace-grid${showDockedInspector ? ' workspace-grid-docked' : ''}`}>
+        <div className="mobile-workspace-tabs" role="tablist" aria-label="Workspace pane switcher">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobilePane === 'config'}
+            className={`mobile-ws-tab${mobilePane === 'config' ? ' is-active' : ''}`}
+            onClick={() => setMobilePane('config')}
+          >
+            Configure
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobilePane === 'results'}
+            className={`mobile-ws-tab${mobilePane === 'results' ? ' is-active' : ''}`}
+            onClick={() => setMobilePane('results')}
+          >
+            Results ({testSuite?.tests?.length || 0})
+          </button>
+        </div>
+
+        <div className={`panel-left${mobilePane === 'results' ? ' mobile-pane-hidden' : ''}`}>
           <ConfigPanel
             config={config}
             onChangeConfig={setConfig}
@@ -405,7 +481,7 @@ export default function LabView({
           />
         </div>
 
-        <div className="panel-right">
+        <div className={`panel-right${mobilePane === 'config' ? ' mobile-pane-hidden' : ''}`}>
           <LiveProgressBanner
             progress={progress}
             onCancel={handleCancelProgress}
@@ -426,9 +502,51 @@ export default function LabView({
             onInspectFailure={handleInspectFailure}
             onOpenExport={() => setExportModalOpen(true)}
             running={runningTests}
+            onNotify={onNotify}
           />
         </div>
-      </>
+
+        {showDockedInspector && (
+          <>
+            <div
+              className="inspector-splitter"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize failure inspector"
+              aria-valuemin={340}
+              aria-valuemax={560}
+              aria-valuenow={inspectorWidth}
+              tabIndex={0}
+              onKeyDown={handleSplitterKeyDown}
+              onPointerDown={handleSplitterPointerDown}
+            />
+            <aside
+              role="region"
+              aria-label="Failure inspector"
+              className="docked-inspector"
+              style={{ width: `${inspectorWidth}px` }}
+            >
+              <FailureInspectorBody
+                test={inspectingFailure.test}
+                result={inspectingFailure.result}
+                businessRules={config.businessRules}
+                activeModel={activeModel}
+                onClose={onCloseInspector}
+                onOpenInDialog={onPopOutInspector}
+                onExplainFailure={onExplainFailure}
+                explaining={explainingFailure}
+                explanation={failureExplanation}
+                onRunSingle={handleRunSingle}
+                runningTests={runningTests}
+                onNotify={onNotify}
+                titleId="docked-failure-title"
+                descId="docked-failure-desc"
+                variant="docked"
+              />
+            </aside>
+          </>
+        )}
+      </div>
     )
   );
 }

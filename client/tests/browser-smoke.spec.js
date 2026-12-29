@@ -16,14 +16,16 @@ test('demo run exposes durations and opens failure details', async ({ page }) =>
 
   const inspectButton = page.getByRole('button', { name: /^Inspect failure:/i }).first();
   await inspectButton.click();
-  await page.waitForTimeout(500);
-  console.log('DIALOG COUNT AFTER INSPECT:', await page.getByRole('dialog').count());
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await expect(page.getByText('RESPONSE TIME')).toBeVisible();
-  await expect(page.getByRole('dialog').getByText(/ms$/).first()).toBeVisible();
+  await page.waitForTimeout(300);
+  const inspector = page.getByRole('region', { name: 'Failure inspector' });
+  await expect(inspector).toBeVisible();
+  await expect(inspector.getByText('RESPONSE TIME')).toBeVisible();
+  await expect(inspector.getByText(/ms$/).first()).toBeVisible();
 
-  await page.screenshot({ path: 'test-results/dark-failure-modal.png', fullPage: true });
-  await page.getByRole('button', { name: /close/i }).click();
+  await page.screenshot({ path: 'test-results/dark-failure-inspector.png', fullPage: true });
+  await inspector.getByRole('button', { name: 'Open failure inspector in dialog' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: /close/i }).click();
 
   await page.getByRole('switch', { name: /switch to light theme/i }).click();
   await page.screenshot({ path: 'test-results/light-demo.png', fullPage: true });

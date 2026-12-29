@@ -417,7 +417,7 @@ export default function ConfigPanel({
               : 'Review the imported server URL before running tests.'}
           </p>
         )}
-        {postmanNoScriptsNotice && (
+        {postmanNoScriptsNotice && activeTab !== 'rules' && (
           <p className="import-contract-strip" role="note">
             Postman collection imported as data only &mdash; scripts were not executed.
           </p>

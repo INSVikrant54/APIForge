@@ -1,11 +1,13 @@
 import React from 'react';
-import { FlaskConical, History, BookOpen, Settings, Zap } from 'lucide-react';
+import { FlaskConical, History, BookOpen, Settings, Zap, Keyboard } from 'lucide-react';
 
 export default function Sidebar({
   currentTab,
   onSelectTab,
   recentRunsCount = 0,
-  activeModel = ''
+  activeModel = '',
+  compact = false,
+  onOpenShortcuts
 }) {
   const navItems = [
     { id: 'lab', label: 'Workspace', icon: FlaskConical },
@@ -15,11 +17,11 @@ export default function Sidebar({
   ];
 
   return (
-    <aside className="sidebar">
+    <aside className={`sidebar${compact ? ' sidebar-compact' : ''}`}>
       {/* Brand */}
       <div className="brand">
         <Zap size={16} color="var(--accent-text)" aria-hidden="true" />
-        <span className="brand-name">APIForge</span>
+        {!compact && <span className="brand-name">APIForge</span>}
       </div>
 
       {/* Navigation Links */}
@@ -33,13 +35,15 @@ export default function Sidebar({
               type="button"
               onClick={() => onSelectTab(item.id)}
               aria-current={isActive ? 'page' : undefined}
+              aria-label={compact ? item.label : undefined}
+              title={compact ? item.label : undefined}
               className="nav-item"
             >
               <span className="nav-item-inner">
                 <Icon className="nav-icon" size={16} aria-hidden="true" />
-                <span>{item.label}</span>
+                {!compact && <span>{item.label}</span>}
               </span>
-              {item.badge && <span className="nav-badge">{item.badge}</span>}
+              {!compact && item.badge && <span className="nav-badge">{item.badge}</span>}
             </button>
           );
         })}
@@ -47,14 +51,31 @@ export default function Sidebar({
 
       {/* Footer */}
       <div className="sidebar-footer">
-        <div className="sidebar-footer-row">
-          <span>Local workspace</span>
-          <span>v2.2.0</span>
-        </div>
-        {activeModel && (
-          <div className="sidebar-model" title={activeModel}>
-            {activeModel}
-          </div>
+        {onOpenShortcuts && (
+          <button
+            type="button"
+            className="sidebar-shortcuts-btn"
+            onClick={onOpenShortcuts}
+            aria-label="Keyboard shortcuts"
+            title="Keyboard shortcuts (?)"
+          >
+            <Keyboard size={14} aria-hidden="true" />
+            {!compact && <span>Shortcuts</span>}
+            {!compact && <kbd className="command-kbd">?</kbd>}
+          </button>
+        )}
+        {!compact && (
+          <>
+            <div className="sidebar-footer-row">
+              <span>Local workspace</span>
+              <span>v2.2.0</span>
+            </div>
+            {activeModel && (
+              <div className="sidebar-model" title={activeModel}>
+                {activeModel}
+              </div>
+            )}
+          </>
         )}
       </div>
     </aside>

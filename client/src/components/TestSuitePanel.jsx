@@ -15,6 +15,7 @@ import {
   RotateCcw
 } from 'lucide-react';
 import TestCaseCard from './TestCaseCard.jsx';
+import { generateCurlCommand } from '../../../server/utils/curlGenerator.js';
 
 const CATEGORY_LABELS = {
   happy_path: 'Happy path',
@@ -50,13 +51,16 @@ export default function TestSuitePanel({
   onInspectFailure,
   onOpenExport,
   onConfirmTests,
-  running
+  running,
+  onNotify
 }) {
   const [filterCategory, setFilterCategory] = useState('all');
   const [filterSeverity, setFilterSeverity] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [expandAll, setExpandAll] = useState(false);
   const [collapsedCategories, setCollapsedCategories] = useState([]);
+  const [focusedTestId, setFocusedTestId] = useState(null);
+  const suiteRef = React.useRef(null);
 
   if (!testSuite?.tests?.length) {
     return (
@@ -135,10 +139,75 @@ export default function TestSuitePanel({
     } else {
       for (const id of ids) onUpdateTest(id, { confirmed: true });
     }
+    onNotify?.(`Confirmed ${ids.length} ${ids.length === 1 ? 'test' : 'tests'} for execution`);
+  };
+
+  // Keyboard triage: J/K/Arrow, Enter, C (cURL), R (re-run), X (toggle select), F (next fail).
+  // Strictly guarded against inputs/textareas/selects/contenteditable and modifier combos.
+  const handleSuiteKeyDown = (event) => {
+    const tag = event.target?.tagName?.toLowerCase();
+    if (
+      event.ctrlKey || event.metaKey || event.altKey
+      || tag === 'input' || tag === 'textarea' || tag === 'select'
+      || event.target?.isContentEditable
+    ) return;
+
+    const visibleIds = filteredTests.map((t) => t.id);
+    if (visibleIds.length === 0) return;
+    const key = event.key.toLowerCase();
+    const curIdx = Math.max(0, visibleIds.indexOf(focusedTestId));
+    const currentTest = filteredTests[curIdx];
+    const currentResult = currentTest ? results?.find((r) => r.id === currentTest.id) : null;
+
+    if (key === 'j' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      const next = (curIdx + 1) % visibleIds.length;
+      setFocusedTestId(visibleIds[next]);
+      suiteRef.current?.querySelector(`[data-test-id="${visibleIds[next]}"]`)?.focus?.();
+    } else if (key === 'k' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const prev = (curIdx - 1 + visibleIds.length) % visibleIds.length;
+      setFocusedTestId(visibleIds[prev]);
+      suiteRef.current?.querySelector(`[data-test-id="${visibleIds[prev]}"]`)?.focus?.();
+    } else if (key === 'f') {
+      const failTests = filteredTests.filter((t) => {
+        const st = results?.find((r) => r.id === t.id)?.status;
+        return st === 'FAIL' || st === 'ERROR';
+      });
+      if (failTests.length === 0) return;
+      event.preventDefault();
+      const curFailIdx = failTests.findIndex((t) => t.id === focusedTestId);
+      const target = failTests[(curFailIdx + 1) % failTests.length];
+      setFocusedTestId(target.id);
+      const targetRes = results?.find((r) => r.id === target.id);
+      if (targetRes) onInspectFailure?.(target, targetRes);
+    } else if (key === 'c' && currentTest) {
+      event.preventDefault();
+      const curl = currentResult?.curl || generateCurlCommand(
+        currentTest.request?.method || 'POST',
+        currentTest.request?.path || '',
+        currentTest.request?.headers || {},
+        currentTest.request?.body ?? null
+      );
+      navigator.clipboard?.writeText?.(curl)?.then(() => {
+        onNotify?.(`Copied POSIX cURL for "${currentTest.name}"`);
+      }).catch(() => {
+        onNotify?.('Clipboard blocked — copy from the inspector cURL tab');
+      });
+    } else if (key === 'x' && currentTest && !running) {
+      event.preventDefault();
+      onToggleSelect?.(currentTest.id);
+    } else if (key === 'r' && currentTest && !running) {
+      event.preventDefault();
+      onRunSingle?.(currentTest);
+    } else if (event.key === 'Enter' && currentTest && currentResult && (currentResult.status === 'FAIL' || currentResult.status === 'ERROR')) {
+      event.preventDefault();
+      onInspectFailure?.(currentTest, currentResult);
+    }
   };
 
   return (
-    <div className="card">
+    <div ref={suiteRef} className="card" onKeyDown={handleSuiteKeyDown}>
       <div className="suite-header">
         <div className="suite-heading">
           <h3 className="suite-title">{testSuite.suiteName}</h3>
@@ -335,18 +404,26 @@ export default function TestSuitePanel({
                 </span>
               </button>
               {expanded && groupTests.map(test => (
-                <TestCaseCard
+                <div
                   key={test.id}
-                  test={test}
-                  result={results?.find(result => result.id === test.id)}
-                  onToggleSelect={onToggleSelect}
-                  onUpdateTest={onUpdateTest}
-                  onRunSingle={onRunSingle}
-                  onInspectFailure={onInspectFailure}
-                  running={running}
-                  isRunning={running && test.selected !== false}
-                  forceExpand={expandAll}
-                />
+                  data-test-id={test.id}
+                  tabIndex={-1}
+                  className={focusedTestId === test.id ? 'test-card-focused' : undefined}
+                  onFocus={() => setFocusedTestId(test.id)}
+                  onClick={() => setFocusedTestId(test.id)}
+                >
+                  <TestCaseCard
+                    test={test}
+                    result={results?.find(result => result.id === test.id)}
+                    onToggleSelect={onToggleSelect}
+                    onUpdateTest={onUpdateTest}
+                    onRunSingle={onRunSingle}
+                    onInspectFailure={onInspectFailure}
+                    running={running}
+                    isRunning={running && test.selected !== false}
+                    forceExpand={expandAll}
+                  />
+                </div>
               ))}
             </section>
           );
