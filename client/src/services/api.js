@@ -5,45 +5,112 @@
 
 import { applyAuthToTests } from '../../../server/utils/authResolver.js';
 
+export const NETWORK_STATUS_EVENT = 'apiforge:network-status';
+export const NETWORK_ERROR_MESSAGE =
+  'Could not reach the API server. It may be waking up, redeploying, or offline — wait a moment and retry.';
+
+export function isNetworkFetchError(err) {
+  if (!err || err.name === 'AbortError') return false;
+  if (err.isNetworkError) return true;
+  if (err instanceof TypeError) return true;
+  return /^(failed to fetch|networkerror|load failed)/i.test(String(err.message || ''));
+}
+
+function emitNetworkStatus(online) {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(new CustomEvent(NETWORK_STATUS_EVENT, { detail: { online } }));
+  }
+}
+
+function createNetworkError(cause) {
+  const err = new Error(NETWORK_ERROR_MESSAGE);
+  err.isNetworkError = true;
+  if (cause) err.cause = cause;
+  return err;
+}
+
+function isGatewayStatus(status) {
+  return status === 502 || status === 503 || status === 504;
+}
+
+function assertNotGatewayError(res) {
+  if (isGatewayStatus(res.status)) {
+    throw createNetworkError();
+  }
+}
+
+async function apiFetch(url, options, { emitOnline = true } = {}) {
+  let res;
+  try {
+    res = await fetch(url, options);
+  } catch (err) {
+    if (isNetworkFetchError(err)) {
+      emitNetworkStatus(false);
+      throw createNetworkError(err);
+    }
+    throw err;
+  }
+
+  if (isGatewayStatus(res.status)) {
+    emitNetworkStatus(false);
+  } else if (emitOnline) {
+    emitNetworkStatus(true);
+  }
+  return res;
+}
+
+async function readJsonSafe(res, fallbackMessage) {
+  try {
+    return await res.json();
+  } catch {
+    assertNotGatewayError(res);
+    throw new Error(`${fallbackMessage} (HTTP ${res.status || 'unknown'})`);
+  }
+}
+
 export async function fetchHealth() {
-  const res = await fetch('/api/health');
+  const res = await apiFetch('/api/health', undefined, { emitOnline: false });
+  assertNotGatewayError(res);
   if (!res.ok) throw new Error(`Health check failed with HTTP ${res.status}`);
-  return res.json();
+  return readJsonSafe(res, 'Health check failed');
 }
 
 export async function fetchDemoMode() {
-  const res = await fetch('/api/demo/mode');
+  const res = await apiFetch('/api/demo/mode');
+  assertNotGatewayError(res);
   if (!res.ok) throw new Error(`Failed to fetch demo mode: ${res.status}`);
-  return res.json();
+  return readJsonSafe(res, 'Failed to fetch demo mode');
 }
 
 export async function setDemoMode(mode) {
-  const res = await fetch('/api/demo/mode', {
+  const res = await apiFetch('/api/demo/mode', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ mode })
   });
+  assertNotGatewayError(res);
   if (!res.ok) throw new Error(`Failed to update demo mode: ${res.status}`);
-  return res.json();
+  return readJsonSafe(res, 'Failed to update demo mode');
 }
 
 export async function verifyApiKeyApi({ apiKey, model }) {
-  const res = await fetch('/api/verify-key', {
+  const res = await apiFetch('/api/verify-key', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ apiKey, model })
   });
+  assertNotGatewayError(res);
   if (!res.ok) throw new Error(`Verification endpoint failed with HTTP ${res.status}`);
-  return res.json();
+  return readJsonSafe(res, 'Verification endpoint failed');
 }
 
 export async function parseOpenApiSpecApi(source) {
-  const res = await fetch('/api/openapi/parse', {
+  const res = await apiFetch('/api/openapi/parse', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ source })
   });
-  const data = await res.json();
+  const data = await readJsonSafe(res, 'Could not parse API specification');
   if (!res.ok) {
     throw new Error(data.error || `Could not parse API specification (HTTP ${res.status})`);
   }
@@ -127,7 +194,7 @@ export async function generateTestPlanApi(config, aiSettings = null, { onProgres
     headers.Accept = 'application/x-ndjson';
   }
 
-  const res = await fetch(url, requestInit);
+  const res = await apiFetch(url, requestInit);
 
   if (streaming && isNdjsonResponse(res)) {
     const lastEvent = await readNdjsonStream(res, onProgress);
@@ -142,7 +209,7 @@ export async function generateTestPlanApi(config, aiSettings = null, { onProgres
 
   // Non-streaming path, and the clean fallback when a proxy or older server
   // answers a streaming request with plain JSON.
-  const data = await res.json();
+  const data = await readJsonSafe(res, 'Failed to generate test plan');
   if (!res.ok) {
     throw new Error(data.error || 'Failed to generate test plan');
   }
@@ -180,7 +247,7 @@ export async function runTestsApi(
   };
   if (signal) requestInit.signal = signal;
 
-  const res = await fetch(url, requestInit);
+  const res = await apiFetch(url, requestInit);
 
   if (streaming && isNdjsonResponse(res)) {
     const lastEvent = await readNdjsonStream(res, onProgress);
@@ -193,7 +260,7 @@ export async function runTestsApi(
     throw new Error('Test run stream ended without a completed report');
   }
 
-  const data = await res.json();
+  const data = await readJsonSafe(res, 'Test runner failed');
   if (!res.ok) {
     throw new Error(data.error || 'Test runner failed');
   }
@@ -218,12 +285,12 @@ export async function explainFailureApi({ test, actual, failedAssertion, busines
     model: aiSettings?.model || null
   };
 
-  const res = await fetch('/api/explain-failure', {
+  const res = await apiFetch('/api/explain-failure', {
     method: 'POST',
     headers,
     body: JSON.stringify(payload)
   });
-  const data = await res.json();
+  const data = await readJsonSafe(res, 'Failed to explain failure');
   if (!res.ok) {
     throw new Error(data.error || 'Failed to explain failure');
   }
