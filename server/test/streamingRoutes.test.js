@@ -119,4 +119,55 @@ describe('NDJSON streaming routes', () => {
     assert.ok(events.some((e) => e.type === 'test_done'));
     assert.ok(events.some((e) => e.type === 'complete'));
   });
+
+  it('POST /api/analyze and /api/explain-failure keep validation 400s and return sanitized errors', async () => {
+    const missingKey = process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    try {
+      const analyzeRes = await fetch(`${baseUrl}/api/analyze`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          method: 'POST',
+          path: 'https://example.com/orders',
+          depth: 'quick'
+        })
+      });
+      assert.equal(analyzeRes.status, 500);
+      const analyzeBody = await analyzeRes.json();
+      assert.equal(analyzeBody.success, false);
+      assert.equal(analyzeBody.error, 'Failed to generate test plan — no Gemini API key configured in Settings');
+
+      const streamRes = await fetch(`${baseUrl}/api/analyze?stream=1`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/x-ndjson'
+        },
+        body: JSON.stringify({
+          method: 'POST',
+          path: 'https://example.com/orders',
+          depth: 'quick'
+        })
+      });
+      const events = parseNdjson(await streamRes.text());
+      assert.deepEqual(events, [
+        {
+          type: 'error',
+          error: 'Failed to generate test plan — no Gemini API key configured in Settings'
+        }
+      ]);
+
+      const badExplain = await fetch(`${baseUrl}/api/explain-failure`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      });
+      assert.equal(badExplain.status, 400);
+      const badExplainBody = await badExplain.json();
+      assert.equal(badExplainBody.error, 'test and actual response details are required');
+    } finally {
+      if (missingKey !== undefined) process.env.GEMINI_API_KEY = missingKey;
+    }
+  });
 });

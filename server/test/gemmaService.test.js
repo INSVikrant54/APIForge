@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildChunkPlans,
   buildTestPlanPrompt,
+  formatAiError,
   generateTestPlan,
   isRateLimitError,
   parseRetryAfterMs,
@@ -299,5 +300,111 @@ describe('gemmaService - depth, chunking & progress', () => {
     const dateDelay = parseRetryAfterMs({ headers: new Headers({ 'retry-after': futureDate }) });
     assert.ok(dateDelay !== null && dateDelay >= 0 && dateDelay <= 3000);
     assert.equal(parseRetryAfterMs(new Error('no retry header')), null);
+  });
+
+  it('sanitizes raw 503 JSON in demo fallback warnings and chunk failures', async () => {
+    const raw503 = '{"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}';
+    const demoPlan = await generateTestPlan(
+      { method: 'POST', path: '/api/demo/orders', depth: 'quick' },
+      {
+        generateContent: async () => {
+          throw new Error(raw503);
+        }
+      }
+    );
+
+    assert.equal(
+      demoPlan.warning,
+      'Live Gemma API call failed (Gemini is temporarily unavailable (503)). Loaded deterministic demo suite so testing can continue.'
+    );
+    assert.equal(demoPlan.warning.includes('"error"'), false);
+    assert.equal(demoPlan.warning.includes('UNAVAILABLE'), false);
+    assert.equal(demoPlan.warning.includes('high demand'), false);
+
+    // Chunk 2 raw 503 JSON warning must also be sanitized while keeping prefix
+    let callIndex = 0;
+    const partialPlan = await generateTestPlan(
+      { method: 'POST', path: '/orders', body: { quantity: 1 }, depth: 'standard' },
+      {
+        generateContent: async () => {
+          callIndex += 1;
+          if (callIndex === 1) {
+            return makeJsonResponse([
+              {
+                id: 'ok-1',
+                name: 'Valid order',
+                category: 'happy_path',
+                severity: 'high',
+                request: { method: 'POST', path: '/orders', body: { quantity: 1 } },
+                expected: { statusCodes: [201] }
+              }
+            ]);
+          }
+          throw new Error(raw503);
+        }
+      }
+    );
+    assert.match(partialPlan.warning || '', /Chunk 2\/\d+ failed \(Gemini is temporarily unavailable \(503\)\)/);
+    assert.equal(partialPlan.warning.includes('high demand'), false);
+  });
+
+  it('formats provider and network errors into short safe messages and strips 429 detail', async () => {
+    assert.equal(
+      formatAiError(new Error('{"error":{"code":503,"status":"UNAVAILABLE","message":"overloaded"}}')),
+      'Gemini is temporarily unavailable (503)'
+    );
+    assert.equal(
+      formatAiError(new Error('{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"secret quota detail"}}')),
+      'rate limit or quota exceeded (429)'
+    );
+    assert.equal(
+      formatAiError(new Error('{"error":{"code":403,"status":"PERMISSION_DENIED","message":"API_KEY_INVALID"}}')),
+      'API key rejected — check your key in Settings'
+    );
+    assert.equal(formatAiError(new Error('fetch failed: ECONNRESET')), 'connection timed out');
+    assert.equal(formatAiError(new Error('unexpected internal stack frame')), 'AI service error');
+
+    await assert.rejects(
+      () => generateTestPlan(
+        { method: 'POST', path: '/orders', depth: 'quick' },
+        {
+          generateContent: async () => {
+            const err = new Error('{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"internal quota bucket xyz"}}');
+            err.status = 429;
+            throw err;
+          }
+        }
+      ),
+      (err) => {
+        assert.equal(err.status, 429);
+        assert.equal(err.code, 'RESOURCE_EXHAUSTED');
+        assert.match(err.message, /429 \/ RESOURCE_EXHAUSTED/);
+        assert.equal(err.message.includes('internal quota bucket xyz'), false);
+        return true;
+      }
+    );
+  });
+
+  it('preserves status and code metadata while sanitizing non-demo wrapped errors', async () => {
+    await assert.rejects(
+      () => generateTestPlan(
+        { method: 'POST', path: '/orders', depth: 'quick' },
+        {
+          generateContent: async () => {
+            const err = new Error('{"error":{"code":403,"status":"PERMISSION_DENIED","message":"bad key detail"}}');
+            err.status = 403;
+            err.code = 'PERMISSION_DENIED';
+            throw err;
+          }
+        }
+      ),
+      (err) => {
+        assert.equal(err.message, 'Gemma 4 test generation failed: API key rejected — check your key in Settings');
+        assert.equal(err.status, 403);
+        assert.equal(err.code, 'PERMISSION_DENIED');
+        assert.equal(err.message.includes('bad key detail'), false);
+        return true;
+      }
+    );
   });
 });

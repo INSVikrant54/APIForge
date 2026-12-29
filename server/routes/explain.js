@@ -1,5 +1,5 @@
 import express from 'express';
-import { explainFailure } from '../services/gemmaService.js';
+import { explainFailure, formatAiError, isRateLimitError, parseRetryAfterMs } from '../services/gemmaService.js';
 
 const router = express.Router();
 
@@ -28,9 +28,14 @@ router.post('/', async (req, res) => {
     });
   } catch (err) {
     console.error('Explain failure error:', err);
-    res.status(500).json({
+    const isQuota = isRateLimitError(err);
+    const retryAfterMs = isQuota ? parseRetryAfterMs(err) : null;
+    if (isQuota && retryAfterMs !== null) {
+      res.setHeader('Retry-After', String(Math.max(1, Math.ceil(retryAfterMs / 1000))));
+    }
+    res.status(isQuota ? 429 : 500).json({
       success: false,
-      error: err.message || 'Failed to diagnose failure'
+      error: `Failed to diagnose failure — ${formatAiError(err)}`
     });
   }
 });

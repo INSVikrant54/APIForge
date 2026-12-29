@@ -1,5 +1,5 @@
 import express from 'express';
-import { generateTestPlan } from '../services/gemmaService.js';
+import { generateTestPlan, formatAiError, isRateLimitError, parseRetryAfterMs } from '../services/gemmaService.js';
 import { DEPTH_PROFILES, clampMaxTests } from '../utils/depthConfig.js';
 
 const router = express.Router();
@@ -96,9 +96,10 @@ router.post('/', async (req, res) => {
     } catch (err) {
       if (err?.name !== 'AbortError') {
         console.error('Analyze stream error:', err);
+        const safeError = `Failed to generate test plan — ${formatAiError(err)}`;
         writeNdjson(res, {
           type: 'error',
-          error: err.message || 'Failed to generate test plan'
+          error: safeError
         });
       }
     } finally {
@@ -115,9 +116,14 @@ router.post('/', async (req, res) => {
     });
   } catch (err) {
     console.error('Analyze route error:', err);
-    res.status(500).json({
+    const isQuota = isRateLimitError(err);
+    const retryAfterMs = isQuota ? parseRetryAfterMs(err) : null;
+    if (isQuota && retryAfterMs !== null) {
+      res.setHeader('Retry-After', String(Math.max(1, Math.ceil(retryAfterMs / 1000))));
+    }
+    res.status(isQuota ? 429 : 500).json({
       success: false,
-      error: err.message || 'Failed to generate test plan'
+      error: `Failed to generate test plan — ${formatAiError(err)}`
     });
   }
 });
